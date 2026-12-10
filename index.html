@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050507">
+  <meta name="description" content="Xenom: a browser instrument made of colored circles, one per pitch, one row per octave.">
+  <title>Xenom</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="grid" aria-label="Instrument: rows of circles, one circle per note. Hold and drag to play."></canvas>
+
+  <header class="bar" id="bar">
+    <div class="brand" aria-label="Xenom">Xenom</div>
+
+    <label class="field">
+      <span>Sound</span>
+      <select id="sound"></select>
+    </label>
+
+    <label class="field">
+      <span>Scale</span>
+      <select id="scale"></select>
+    </label>
+
+    <label class="field">
+      <span>Root</span>
+      <select id="root" class="narrow"></select>
+    </label>
+
+    <div class="field">
+      <span id="play-label">Play</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="play-label" id="mode">
+        <button type="button" role="radio" data-mode="press" title="Hold the mouse button to play; drag for a glissando">Press</button>
+        <button type="button" role="radio" data-mode="harp" title="Just move over the circles to play">Harp</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <span id="names-label">Names</span>
+      <button type="button" class="switch" role="switch" id="names" aria-labelledby="names-label"><i></i></button>
+    </div>
+
+    <label class="field range">
+      <span>Volume</span>
+      <input type="range" id="volume" min="0" max="1" step="0.01">
+    </label>
+
+    <label class="field range">
+      <span>Reverb</span>
+      <input type="range" id="reverb" min="0" max="1" step="0.01">
+    </label>
+  </header>
+
+  <footer class="hint" id="hint"></footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

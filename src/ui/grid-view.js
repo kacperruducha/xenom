@@ -1,0 +1,231 @@
+// Canvas view of the circle grid: colors per octave, smooth honeycomb magnification, glow and ripples.
+
+// Apple dark-mode system colors, violet (lowest octave) to red, white for the closing top note.
+export const OCTAVE_COLORS = ['#BF5AF2', '#5E5CE6', '#0A84FF', '#30D158', '#FFD60A', '#FF9F0A', '#FF453A', '#F2F2F7'];
+
+const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Helvetica Neue", system-ui, sans-serif';
+const RADIUS = 0.41;        // circle radius as a share of the spacing
+const MAGNIFY = 0.62;       // extra size of the circle under the pointer
+const SIGMA = 0.95;         // reach of the magnification, in spacings
+
+const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function rgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function luminance([r, g, b]) {
+  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+export class GridView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.layout = null;
+    this.pointer = null;          // { x, y } in CSS px, drives magnification
+    this.presence = 0;            // 0…1, fades magnification in and out
+    this.active = new Map();      // step -> number of sources holding it
+    this.ripples = [];
+    this.showNames = true;
+    this.isPlayable = () => true;
+    this.labelOf = step => ({ name: String(step), octave: '' });
+    this.keyRows = [];            // [{ row, label }]
+    this.last = performance.now();
+    this.resize();
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    requestAnimationFrame(t => this.#frame(t));
+  }
+
+  setLayout(layout) {
+    this.layout = layout;
+    for (const c of layout.cells) {
+      c.palette = rgb(OCTAVE_COLORS[Math.min(c.row, OCTAVE_COLORS.length - 1)]);
+      c.vs = { s: 1, glow: 0, dx: 0, dy: 0, dim: this.isPlayable(c) ? 0 : 1 };
+    }
+    this.#fit();
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const { width, height } = this.canvas.getBoundingClientRect();
+    this.width = width; this.height = height; this.dpr = dpr;
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.#fit();
+  }
+
+  /** Space reserved by the control bar (top) and the hint (bottom), in CSS px. */
+  setInsets(top, bottom) { this.insets = { top, bottom }; this.#fit(); }
+
+  #fit() {
+    if (!this.layout || !this.width) return;
+    const { top = 0, bottom = 0 } = this.insets || {};
+    this.layout.fit(0, top, this.width, Math.max(100, this.height - top - bottom));
+  }
+
+  noteOn(step) {
+    this.active.set(step, (this.active.get(step) || 0) + 1);
+    const c = this.layout?.cells.find(k => k.step === step);
+    if (c) this.ripples.push({ c, t0: performance.now() });
+  }
+
+  noteOff(step) {
+    const n = (this.active.get(step) || 0) - 1;
+    if (n > 0) this.active.set(step, n); else this.active.delete(step);
+  }
+
+  #frame(now) {
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    this.#update(dt);
+    this.#draw(now);
+    requestAnimationFrame(t => this.#frame(t));
+  }
+
+  #update(dt) {
+    const L = this.layout;
+    if (!L) return;
+    const ease = k => 1 - Math.exp(-dt * k);
+    this.presence += ((this.pointer ? 1 : 0) - this.presence) * ease(10);
+    const s = L.spacing, sigma = SIGMA * s;
+    const amp = (reducedMotion ? 0.25 : 1) * MAGNIFY * this.presence;
+    const p = this.pointer || this.lastPointer;
+    if (this.pointer) this.lastPointer = this.pointer;
+
+    for (const c of L.cells) {
+      const v = c.vs;
+      let ts = 1, tdx = 0, tdy = 0;
+      if (p && amp > 0.001) {
+        const dx = c.x - p.x, dy = c.y - p.y;
+        const d = Math.hypot(dx, dy);
+        const m = Math.exp(-(d * d) / (2 * sigma * sigma));
+        ts += amp * m;
+        if (d > 0.001) {
+          // Neighbours move out of the way, like the Apple Watch app grid.
+          const push = s * 0.3 * (amp / MAGNIFY) * (d / sigma) * m;
+          tdx = (dx / d) * push; tdy = (dy / d) * push;
+        }
+      }
+      const on = this.active.has(c.step);
+      if (on) ts *= 1.06;
+      v.s += (ts - v.s) * ease(on ? 30 : 16);
+      v.dx += (tdx - v.dx) * ease(16);
+      v.dy += (tdy - v.dy) * ease(16);
+      v.glow += ((on ? 1 : 0) - v.glow) * ease(on ? 40 : 6);
+      v.dim += ((this.isPlayable(c) ? 0 : 1) - v.dim) * ease(9);
+    }
+  }
+
+  #draw(now) {
+    const { ctx, dpr, width: W, height: H } = this;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const L = this.layout;
+    if (!L) return;
+
+    const R = L.spacing * RADIUS;
+    const cells = [...L.cells].sort((a, b) => a.vs.s - b.vs.s);
+
+    this.#drawKeyRows(R);
+
+    for (const c of cells) {
+      const v = c.vs;
+      const x = c.x + v.dx, y = c.y + v.dy, r = R * v.s;
+      const base = c.palette;
+      const lit = mix(base, [255, 255, 255], 0.35 * v.glow);
+      const alpha = 1 - 0.9 * v.dim;
+
+      // Glow behind active notes.
+      if (v.glow > 0.02) {
+        const g = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 2.4);
+        g.addColorStop(0, css(base, 0.45 * v.glow));
+        g.addColorStop(1, css(base, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // The circle: soft top-left light, slightly darker edge.
+      const grad = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+      grad.addColorStop(0, css(mix(lit, [255, 255, 255], 0.22), alpha));
+      grad.addColorStop(0.7, css(lit, alpha));
+      grad.addColorStop(1, css(mix(lit, [0, 0, 0], 0.18), alpha));
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+
+      // Out-of-scale notes keep a faint outline so the grid stays readable.
+      if (v.dim > 0.02) {
+        ctx.strokeStyle = `rgba(255,255,255,${0.10 * v.dim})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(x, y, r - 0.5, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      if (this.showNames && r > 9) this.#label(c, x, y, r, lit, v.dim);
+    }
+
+    this.#drawRipples(now, R);
+  }
+
+  #label(c, x, y, r, color, dim) {
+    const { ctx } = this;
+    const dark = luminance(color) > 0.42;
+    const a = (1 - 0.75 * dim) * (dark ? 0.82 : 0.95);
+    ctx.fillStyle = dark ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`;
+    const { name, octave } = this.labelOf(c.step);
+    const oct = String(octave);
+    const fs = Math.max(8, r * 0.52);
+    const fo = fs * 0.62;
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `600 ${fs}px ${FONT}`;
+    const wn = ctx.measureText(name).width;
+    ctx.font = `500 ${fo}px ${FONT}`;
+    const wo = ctx.measureText(oct).width;
+    const x0 = x - (wn + wo + 1) / 2;
+    const base = y + fs * 0.36;
+    ctx.font = `600 ${fs}px ${FONT}`;
+    ctx.fillText(name, x0, base);
+    ctx.font = `500 ${fo}px ${FONT}`;
+    ctx.globalAlpha = 0.7;
+    ctx.fillText(oct, x0 + wn + 1, base + fo * 0.15);
+    ctx.globalAlpha = 1;
+  }
+
+  #drawKeyRows(R) {
+    const { ctx } = this;
+    const L = this.layout;
+    for (const { row, label } of this.keyRows) {
+      const first = L.cells.find(c => c.row === row && c.col === 0);
+      if (!first) continue;
+      const x = first.x - L.spacing * 0.95, y = first.y;
+      const h = Math.max(14, R * 0.62), w = h * 1.25;
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h * 0.28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(235,235,245,0.6)';
+      ctx.font = `600 ${h * 0.5}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, y + 0.5);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  #drawRipples(now, R) {
+    const { ctx } = this;
+    const life = 650;
+    this.ripples = this.ripples.filter(rp => now - rp.t0 < life);
+    for (const rp of this.ripples) {
+      const p = (now - rp.t0) / life;
+      const e = 1 - Math.pow(1 - p, 3);
+      const c = rp.c;
+      ctx.strokeStyle = css(mix(c.palette, [255, 255, 255], 0.3), 0.55 * (1 - p));
+      ctx.lineWidth = 2 * (1 - p) + 0.5;
+      ctx.beginPath();
+      ctx.arc(c.x + c.vs.dx, c.y + c.vs.dy, R * c.vs.s * (1 + 0.9 * e), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}

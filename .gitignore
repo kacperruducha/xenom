@@ -1,0 +1,4 @@
+# System files and local settings
+.DS_Store
+.vercel/
+.claude/

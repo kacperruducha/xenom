@@ -1,0 +1,69 @@
+# Xenom: specification
+
+Xenom is a browser instrument: rows of colored circles on a dark background, one circle per pitch.
+This file records what was agreed with the user and the plan for later stages.
+
+## Agreed decisions (10.12.2026)
+
+- **Layout:** one row = one octave. Rows go from octave 1 (bottom) to octave 7, plus the single top note
+  of octave 8 (C1 … C8 when the root is C). Each row starts at the selected root note.
+  Rows are offset by half a circle (honeycomb packing). The layout is defined by two numbers
+  (step to the right, step to the row above), so other isomorphic layouts can be added later.
+- **Colors:** one color per octave, rainbow from violet (octave 1) to red (octave 7); the top note is white.
+- **Hover magnification:** the circle under the mouse grows and its neighbours react smoothly
+  (Apple Watch honeycomb style). Hit testing always uses the unmagnified grid.
+- **Playing with the mouse:** default mode **Press**: hold the mouse button to play; dragging while pressed
+  plays every circle you cross (glissando). Mode **Harp** (in settings): moving over a circle plays it,
+  no click needed.
+- **Computer keyboard:** three physical key rows play three circle rows (A-row, Q-row, digit row);
+  arrow up / down shift them by an octave.
+- **Scales:** a list of ~30 scales plus a root note. Default: chromatic (all notes).
+  Notes outside the scale turn grey and do not play.
+- **Note names:** on / off toggle.
+- **Language:** everything in English (UI, code, comments, docs, commits). Conversation with the user is in Polish.
+- **Hosting:** public GitHub repo, Vercel (static site). No database: settings live in `localStorage`.
+
+## Quality bar
+
+The user's top priority: sound quality, visual design and usability at the level of an Apple product.
+In practice:
+
+- **Sound:** no clicks (every gain change is ramped), band-limited oscillators, gentle filtering of harsh
+  highs, stereo width, a real convolution reverb, a limiter on the master bus, voices that release
+  naturally instead of being cut. Every sound is tuned by ear across the whole range (low notes not muddy,
+  high notes not piercing): loudness compensation per register.
+- **Visuals:** dark, calm background; the circles are the hero. Soft glow, smooth 60 fps motion with
+  easing (no jumps), crisp text on retina screens, a restrained control bar with clear typography.
+- **Usability:** sound starts on `pointerdown` (no delay), every control reachable by keyboard,
+  settings remembered, nothing plays by accident, the screen explains itself (short hints, no manual needed).
+
+## Built for microtones from the start
+
+Pitch is never stored as a MIDI number or a frequency. Every note is an integer **step** in a
+**tuning** (`src/core/tuning.js`):
+
+- A tuning is an equal division of the octave (EDO), `divisions = N` (12 = normal tuning).
+- `step = octave * N + degree`, where degree 0 is C. Frequency: `440 · 2^((step − A4) / N)`.
+- Note names are derived from the chain of fifths and work for any EDO:
+  natural notes (C D E F G A B) sit on stacked fifths, a sharp is 7 fifths minus 4 octaves,
+  and leftover steps are written with **ups and downs** (`^` one step up, `v` one step down).
+  Example: in 24-EDO step 1 is `^C` (quarter-tone sharp); in 31-EDO step 3 is `D♭` and step 2 is `C♯`.
+- Scales are written as spelled intervals (`1 2 ♭3 4 5 ♭6 ♭7`), not as semitone numbers,
+  so the same definition maps correctly onto meantone EDOs such as 19 and 31.
+- Sounds take a frequency, so any tuning plays in tune (synths directly, samples via playback rate).
+
+Testing hook: `?edo=31` in the address bar switches the division (only the chromatic scale is offered there for now).
+
+## Stages
+
+1. **v1 (this version):** circle grid, rainbow, magnification, Press / Harp, computer keyboard,
+   7 synthesized sounds, scales + root, greyed notes, names toggle, volume and reverb, saved settings.
+2. **v2:** MIDI input (Chrome / Edge; Safari has no Web MIDI), glide mode (dragging bends the pitch
+   instead of restarting the note), option to hide notes outside the scale ("In Key"), sampled
+   instruments (piano, strings, kalimba …) retuned by playback rate.
+3. **v3:** microtonal tunings in the UI (19, 22, 24, 31, 53-EDO) with names and tuning-specific scales
+   (e.g. maqams for 24-EDO); computer keyboard and MIDI mapping for rows longer than 12;
+   optionally an original isomorphic layout.
+
+Background research (layouts, photos, diagrams) is on the FigJam board, page "Xenom":
+https://www.figma.com/board/1j76vabXjOyXtjQvuEYDU7/Untitled?node-id=154-140
