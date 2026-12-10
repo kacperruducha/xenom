@@ -2,3 +2,5 @@
 .DS_Store
 .vercel/
 .claude/
+.vercel
+.env*
