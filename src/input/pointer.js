@@ -6,9 +6,9 @@
  * @param {HTMLCanvasElement} canvas
  * @param {object} h
  * @param {() => object} h.layout             current layout (has hit(x, y) and spacing)
- * @param {() => 'press'|'harp'} h.mode
+ * @param {() => "press"|"glide"|"harp"} h.mode
  * @param {(cell) => boolean} h.playable
- * @param {(source, cell, velocity) => void} h.play
+ * @param {(source, cell, velocity, legato) => void} h.play   legato: moved onto it while holding
  * @param {(source) => void} h.stop
  * @param {(point|null) => void} h.hover      position for magnification
  */
@@ -48,8 +48,9 @@ export function attachPointer(canvas, h) {
       if (c === s.cell) continue;
       // Between circles: keep the last note ringing in Press mode (smooth glissando), stop it in Harp mode.
       if (!c) { if (h.mode() === 'harp' && !s.pressed) { h.stop(source(id)); s.cell = null; } continue; }
+      const legato = s.pressed && s.cell != null;
       s.cell = c;
-      h.play(source(id), c, velocityOf(e));
+      h.play(source(id), c, velocityOf(e), legato);
     }
     s.x = p.x; s.y = p.y;
   }

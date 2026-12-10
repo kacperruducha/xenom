@@ -16,7 +16,7 @@
     <div class="brand" aria-label="Xenom">Xenom</div>
 
     <label class="field">
-      <span>Sound</span>
+      <span id="sound-label">Sound</span>
       <select id="sound"></select>
     </label>
 
@@ -31,9 +31,16 @@
     </label>
 
     <div class="field">
+      <span id="inkey-label">In key</span>
+      <button type="button" class="switch" role="switch" id="inkey" aria-labelledby="inkey-label"
+        title="Show only the notes of the scale (bigger circles, keys follow the scale)"><i></i></button>
+    </div>
+
+    <div class="field">
       <span id="play-label">Play</span>
       <div class="segmented" role="radiogroup" aria-labelledby="play-label" id="mode">
         <button type="button" role="radio" data-mode="press" title="Hold the mouse button to play; drag for a glissando">Press</button>
+        <button type="button" role="radio" data-mode="glide" title="Hold and drag: the note slides smoothly from circle to circle">Glide</button>
         <button type="button" role="radio" data-mode="harp" title="Just move over the circles to play">Harp</button>
       </div>
     </div>
@@ -41,6 +48,11 @@
     <div class="field">
       <span id="names-label">Names</span>
       <button type="button" class="switch" role="switch" id="names" aria-labelledby="names-label"><i></i></button>
+    </div>
+
+    <div class="field" id="midi-field">
+      <span>MIDI</span>
+      <button type="button" class="pill" id="midi"><b class="dot"></b><span id="midi-text">Connect</span></button>
     </div>
 
     <label class="field range">

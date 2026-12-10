@@ -5,20 +5,26 @@ import { findScale, scaleDegrees, scalesFor } from './core/scales.js';
 import { createLayout } from './core/layout.js';
 import { GridView } from './ui/grid-view.js';
 import { AudioEngine } from './audio/engine.js';
-import { INSTRUMENTS } from './audio/instruments.js';
+import { INSTRUMENT_GROUPS, findInstrument } from './audio/instruments.js';
 import { attachPointer } from './input/pointer.js';
 import { attachKeyboard, KEY_ROWS } from './input/keyboard.js';
+import { createMidi } from './input/midi.js';
 
 // ---------- tuning (12 by default; ?edo=31 etc. for testing, see SPEC.md) ----------
 const requested = Number(new URLSearchParams(location.search).get('edo'));
 const tuning = createTuning(KNOWN_DIVISIONS.includes(requested) ? requested : 12);
 const N = tuning.divisions;
+const mod = (a, n) => ((a % n) + n) % n;
 
 // ---------- settings ----------
 const STORAGE_KEY = 'xenom.settings.v1';
-const DEFAULTS = { sound: 'velvet-keys', scale: 'chromatic', root: 0, mode: 'press', names: true, volume: 0.8, reverb: 0.3, keyRow: 2 };
+const DEFAULTS = {
+  sound: 'velvet-keys', scale: 'chromatic', root: 0, inKey: false, mode: 'press', names: true,
+  volume: 0.8, reverb: 0.3, keyRow: 2,
+};
 const settings = { ...DEFAULTS, ...load() };
 if (N !== 12) { settings.root = 0; settings.scale = 'chromatic'; }
+if (!['press', 'glide', 'harp'].includes(settings.mode)) settings.mode = 'press';
 
 function load() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
@@ -34,21 +40,21 @@ const touchOnly = window.matchMedia('(hover: none)').matches;
 const canvas = $('grid');
 const view = new GridView(canvas);
 const engine = new AudioEngine();
-engine.setInstrument(settings.sound);
 engine.setVolume(settings.volume);
 engine.setReverb(settings.reverb);
 
 let layout = null;
-let degrees = null;
-const playable = cell => !degrees || degrees.has(((cell.col % N) + N) % N);
+let degrees = null;   // Set of in-scale degrees relative to the root, or null for chromatic
+const inScale = degree => !degrees || degrees.has(mod(degree, N));
+const playable = cell => inScale(cell.degree);
 
 view.isPlayable = playable;
 view.showNames = settings.names;
 view.labelOf = step => ({ name: tuning.degreeName(step), octave: tuning.octave(step) });
 
 function rebuild() {
-  layout = createLayout(tuning, { root: settings.root });
   degrees = scaleDegrees(findScale(settings.scale), tuning);
+  layout = createLayout(tuning, { root: settings.root, only: settings.inKey ? degrees : null });
   view.setLayout(layout);
   settings.keyRow = Math.max(0, Math.min(layout.rows - 3, settings.keyRow));
   updateKeyRows();
@@ -59,16 +65,30 @@ function updateKeyRows() {
 }
 
 // ---------- playing notes ----------
+// A "source" is one finger, mouse, key or MIDI note. Each source sounds at most one note.
 const sounding = new Map(); // source -> { id, step }
 
-function play(source, cell, velocity = 0.8) {
+function play(source, step, velocity = 0.8, { legato = false } = {}) {
+  if (!inScale(step - settings.root)) { if (!legato) stop(source); return; }
+  const current = sounding.get(source);
+  if (current?.step === step) return;
+
+  // Glide mode: keep the same voice and slide its pitch.
+  if (legato && current && settings.mode === 'glide' && engine.glide(current.id, tuning.frequency(step))) {
+    view.noteOff(current.step);
+    view.noteOn(step);
+    current.step = step;
+    return;
+  }
+
   stop(source);
-  if (!cell || !playable(cell)) return;
-  const id = `${source}:${cell.step}`;
-  const pan = (cell.col / Math.max(1, N - 1) - 0.5) * 0.7 + (cell.row - 3.5) * 0.02;
-  engine.noteOn(id, tuning.frequency(cell.step), { velocity, pan });
-  view.noteOn(cell.step);
-  sounding.set(source, { id, step: cell.step });
+  const id = `${source}:${step}`;
+  const degree = mod(step - settings.root, N);
+  const octave = Math.floor((step - settings.root) / N);
+  const pan = (degree / Math.max(1, N - 1) - 0.5) * 0.7 + (octave - 4) * 0.02;
+  engine.noteOn(id, tuning.frequency(step), { velocity, pan });
+  view.noteOn(step);
+  sounding.set(source, { id, step });
 }
 
 function stop(source) {
@@ -81,6 +101,7 @@ function stop(source) {
 
 function panic() {
   for (const source of [...sounding.keys()]) stop(source);
+  sustained.clear();
   engine.allNotesOff();
 }
 
@@ -88,7 +109,7 @@ const pointer = attachPointer(canvas, {
   layout: () => layout,
   mode: () => settings.mode,
   playable,
-  play,
+  play: (source, cell, velocity, legato) => play(source, cell.step, velocity, { legato }),
   stop,
   hover: p => { view.pointer = p; },
 });
@@ -100,7 +121,13 @@ attachKeyboard({
     if (next === settings.keyRow) return;
     settings.keyRow = next; updateKeyRows(); save();
   },
-  play: (source, row, col) => play(source, layout.cells.find(c => c.row === row && c.col === col)),
+  // Keys past the end of a short row (In key) continue into the next octave.
+  play: (source, row, col) => {
+    const len = layout.columns;
+    const r = row + Math.floor(col / len), c = col % len;
+    const cell = layout.cells.find(k => k.row === r && k.col === c);
+    if (cell) play(source, cell.step);
+  },
   stop,
   panic,
 });
@@ -108,13 +135,90 @@ attachKeyboard({
 window.addEventListener('blur', () => { pointer.releaseAll(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) panic(); });
 
-// ---------- control bar ----------
-const soundSel = $('sound'), scaleSel = $('scale'), rootSel = $('root');
+// ---------- MIDI ----------
+// MIDI note numbers are 12-tone; each one is spelled (C, C♯, D …) and mapped onto the current tuning.
+const MIDI_SPELLING = ['1', '#1', '2', '#2', '3', '4', '#4', '5', '#5', '6', '#6', '7'];
+const midiDegree = MIDI_SPELLING.map(i => tuning.interval(i));
+const midiStep = note => (Math.floor(note / 12) - 1) * N + midiDegree[note % 12];
 
-for (const ins of INSTRUMENTS) soundSel.add(new Option(ins.name, ins.id));
-soundSel.value = settings.sound;
+let pedal = false;
+const sustained = new Set(); // MIDI sources released while the pedal is down
+const midiSource = (ch, note) => `midi:${ch}:${note}`;
+const midiPill = $('midi'), midiText = $('midi-text');
+
+const midi = createMidi({
+  noteOn: (ch, note, velocity) => {
+    const source = midiSource(ch, note);
+    sustained.delete(source);
+    flashMidi();
+    play(source, midiStep(note), 0.15 + 0.85 * Math.pow(velocity, 0.8));
+  },
+  noteOff: (ch, note) => {
+    const source = midiSource(ch, note);
+    if (pedal) sustained.add(source); else stop(source);
+  },
+  sustain: down => {
+    pedal = down;
+    if (!down) { for (const s of sustained) stop(s); sustained.clear(); }
+  },
+  bend: amount => engine.setBend('midi:', amount * 200), // ±2 semitones
+  allOff: () => { for (const s of [...sounding.keys()]) if (s.startsWith('midi:')) stop(s); sustained.clear(); },
+  status: showMidi,
+});
+
+function showMidi({ state, names = [] }) {
+  midiPill.dataset.state = state;
+  const text = {
+    unsupported: 'Not in this browser',
+    off: 'Connect',
+    denied: 'Blocked',
+    none: 'No device',
+    on: names.length === 1 ? names[0] : `${names.length} devices`,
+  }[state];
+  midiText.textContent = text;
+  midiPill.title = {
+    unsupported: 'Web MIDI works in Chrome, Edge, Opera and Firefox (not Safari)',
+    off: 'Use a MIDI keyboard or controller',
+    denied: 'MIDI access was blocked. Allow it in the site settings of your browser, then click again',
+    none: 'Plug in a MIDI device; it will connect automatically',
+    on: `Connected: ${names.join(', ')}`,
+  }[state];
+  midiPill.setAttribute('aria-label', `MIDI: ${text}`);
+}
+
+let flashTimer = 0;
+function flashMidi() {
+  midiPill.classList.add('flash');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => midiPill.classList.remove('flash'), 60);
+}
+
+midiPill.addEventListener('click', () => { if (midi.supported) midi.connect(); });
+midi.restore();
+
+// ---------- control bar ----------
+const soundSel = $('sound'), scaleSel = $('scale'), rootSel = $('root'), soundLabel = $('sound-label');
+
+for (const g of INSTRUMENT_GROUPS) {
+  const og = document.createElement('optgroup');
+  og.label = g.group;
+  for (const ins of g.items) og.append(new Option(ins.name, ins.id));
+  soundSel.append(og);
+}
+soundSel.value = findInstrument(settings.sound).id;
+
+engine.onLoad = (ins, { progress, error }) => {
+  if (error) { soundLabel.textContent = 'Sound · unavailable'; soundLabel.dataset.busy = ''; return; }
+  if (progress < 1) { soundLabel.textContent = `Sound · loading ${Math.round(progress * 100)}%`; soundLabel.dataset.busy = ''; }
+  else { soundLabel.textContent = 'Sound'; delete soundLabel.dataset.busy; }
+};
+function selectSound(id) {
+  soundLabel.textContent = 'Sound'; delete soundLabel.dataset.busy;
+  engine.setInstrument(id);
+}
+selectSound(settings.sound);
 soundSel.addEventListener('change', () => {
-  settings.sound = soundSel.value; engine.setInstrument(settings.sound); save(); soundSel.blur();
+  settings.sound = soundSel.value; selectSound(settings.sound); save(); soundSel.blur();
 });
 
 for (const g of scalesFor(tuning)) {
@@ -126,8 +230,9 @@ for (const g of scalesFor(tuning)) {
 scaleSel.value = findScale(settings.scale).id;
 scaleSel.addEventListener('change', () => {
   settings.scale = scaleSel.value;
-  degrees = scaleDegrees(findScale(settings.scale), tuning);
-  save(); scaleSel.blur();
+  if (settings.inKey) { panic(); rebuild(); }
+  else degrees = scaleDegrees(findScale(settings.scale), tuning);
+  showInKey(); save(); scaleSel.blur();
 });
 
 for (let d = 0; d < N; d++) rootSel.add(new Option(tuning.degreeName(d), String(d)));
@@ -137,6 +242,21 @@ rootSel.addEventListener('change', () => {
   settings.root = Number(rootSel.value);
   rebuild(); save(); rootSel.blur();
 });
+
+const inKeyBtn = $('inkey');
+function showInKey() {
+  const chromatic = !findScale(settings.scale).intervals;
+  inKeyBtn.setAttribute('aria-checked', String(settings.inKey && !chromatic));
+  inKeyBtn.setAttribute('aria-disabled', String(chromatic));
+  inKeyBtn.title = chromatic ? 'Pick a scale first: then only its notes can be shown'
+    : 'Show only the notes of the scale (bigger circles, keys follow the scale)';
+}
+inKeyBtn.addEventListener('click', () => {
+  if (inKeyBtn.getAttribute('aria-disabled') === 'true') return;
+  settings.inKey = !settings.inKey;
+  panic(); rebuild(); showInKey(); save();
+});
+showInKey();
 
 const modeButtons = [...document.querySelectorAll('#mode button')];
 function showMode() {
@@ -177,8 +297,8 @@ bindRange('reverb', 'reverb', v => engine.setReverb(v));
 
 // ---------- hint ----------
 function renderHint() {
-  const playHow = touchOnly ? 'Touch and slide to play'
-    : settings.mode === 'harp' ? 'Glide over the circles to play' : 'Hold and drag to play';
+  const playHow = touchOnly ? (settings.mode === 'glide' ? 'Touch and slide: the note glides' : 'Touch and slide to play')
+    : { press: 'Hold and drag to play', glide: 'Hold and drag: the note glides between circles', harp: 'Move over the circles to play' }[settings.mode];
   $('hint').innerHTML = `<span>${playHow}</span>`
     + `<span class="keys">Keys <kbd>A</kbd>–<kbd>'</kbd> <kbd>Q</kbd>–<kbd>]</kbd> <kbd>1</kbd>–<kbd>=</kbd>`
     + ` · <kbd>↑</kbd><kbd>↓</kbd> octave · <kbd>esc</kbd> silence</span>`;

@@ -8,9 +8,11 @@ const MAX_VOICES = 32;
 export class AudioEngine {
   constructor() {
     this.ctx = null;
-    this.voices = new Map();   // id -> { voice, out, startedAt }
+    this.voices = new Map();   // id -> { voice, out, panner, bend, glide, startedAt }
     this.instrument = INSTRUMENTS[0];
     this.settings = { volume: 0.8, reverb: 0.3 };
+    this.bends = new Map();    // id prefix (e.g. "midi:") -> pitch bend in cents
+    this.onLoad = null;        // (instrument, { progress, error }) => void, for sampled sounds
   }
 
   /** Create / resume the context. Must be called from a user gesture (pointerdown, keydown). */
@@ -68,7 +70,17 @@ export class AudioEngine {
     this.#applySettings(true);
   }
 
-  setInstrument(id) { this.instrument = findInstrument(id); }
+  /** Select a sound. Sampled sounds start downloading here; playing before they finish uses what is loaded. */
+  setInstrument(id) {
+    const ins = findInstrument(id);
+    this.instrument = ins;
+    if (!ins.load) return Promise.resolve();
+    const report = state => { if (this.instrument === ins) this.onLoad?.(ins, state); };
+    report({ progress: ins.progress || 0 });
+    return ins.load(p => report({ progress: p }))
+      .then(() => report({ progress: 1 }))
+      .catch(error => report({ progress: ins.progress || 0, error }));
+  }
 
   setVolume(v) { this.settings.volume = v; this.#applySettings(); }
   setReverb(v) { this.settings.reverb = v; this.#applySettings(); }
@@ -105,8 +117,41 @@ export class AudioEngine {
     level.gain.value = 0.32 * Math.max(0.55, Math.min(1.35, Math.pow(freq / 262, -0.18)));
     level.connect(panner).connect(this.bus);
 
-    const voice = this.instrument.play({ ctx, out: level, freq, velocity, t, noise: this.noise });
-    this.voices.set(id, { voice, out: level, panner, startedAt: t });
+    // A per-voice pitch offset in cents, wired by every instrument into its detune params.
+    const bend = ctx.createConstantSource();
+    bend.offset.value = this.#bendFor(id);
+    bend.start(t);
+
+    const voice = this.instrument.play({ ctx, out: level, freq, velocity, t, noise: this.noise, pitch: bend });
+    this.voices.set(id, { voice, out: level, panner, bend, freq, glide: 0, startedAt: t });
+  }
+
+  /** Slide a sounding voice to a new frequency (portamento) instead of starting a new note. */
+  glide(id, freq, time = 0.045) {
+    const v = this.voices.get(id);
+    if (!v) return false;
+    v.glide = 1200 * Math.log2(freq / v.freq);
+    this.#applyBend(id, v, time);
+    return true;
+  }
+
+  /** Pitch bend in cents for every voice whose id starts with the prefix (MIDI pitch wheel). */
+  setBend(prefix, cents) {
+    this.bends.set(prefix, cents);
+    for (const [id, v] of this.voices) if (id.startsWith(prefix)) this.#applyBend(id, v, 0.012);
+  }
+
+  #bendFor(id) {
+    let c = 0;
+    for (const [prefix, cents] of this.bends) if (id.startsWith(prefix)) c += cents;
+    return c;
+  }
+
+  #applyBend(id, v, time) {
+    const p = v.bend.offset;
+    const t = this.ctx.currentTime;
+    if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t); else p.cancelScheduledValues(t);
+    p.setTargetAtTime(v.glide + this.#bendFor(id), t, time / 3);
   }
 
   noteOff(id, fast = 0) {
@@ -116,7 +161,8 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     const end = v.voice.release(t, fast);
     const ms = Math.max(50, (end - t) * 1000 + 100);
-    setTimeout(() => { v.out.disconnect(); v.panner.disconnect(); }, ms);
+    try { v.bend.stop(end + 0.05); } catch { /* already stopped */ }
+    setTimeout(() => { v.out.disconnect(); v.panner.disconnect(); v.bend.disconnect(); }, ms);
   }
 
   allNotesOff() {

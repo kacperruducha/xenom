@@ -9,20 +9,26 @@ const ROW_HEIGHT = Math.sqrt(3) / 2; // honeycomb row distance, in units of circ
  * @param {number} opts.root        root degree (0 … N−1); every row starts here
  * @param {number} [opts.lowOctave=1]
  * @param {number} [opts.highOctave=7]  last full row; one extra circle (the next root) sits above it
+ * @param {Set<number>|null} [opts.only]  "In Key": keep only these degrees (relative to the root)
+ *
+ * Every cell: { row, col, degree, octave, step }. `degree` is the distance from the root in steps;
+ * `col` is the position in the row (equal to degree unless notes are hidden).
  */
-export function createLayout(tuning, { root = 0, lowOctave = 1, highOctave = 7 } = {}) {
+export function createLayout(tuning, { root = 0, lowOctave = 1, highOctave = 7, only = null } = {}) {
   const N = tuning.divisions;
   const cells = [];
   const fullRows = highOctave - lowOctave + 1;
+  const degrees = [...Array(N).keys()].filter(d => !only || only.has(d));
 
   for (let r = 0; r < fullRows; r++) {
     const octave = lowOctave + r;
-    for (let col = 0; col < N; col++) {
-      cells.push({ row: r, col, octave, step: octave * N + root + col });
-    }
+    degrees.forEach((degree, col) => {
+      cells.push({ row: r, col, degree, octave, step: octave * N + root + degree });
+    });
   }
   // The closing root note on top (C8 when the root is C).
-  cells.push({ row: fullRows, col: 0, octave: highOctave + 1, step: (highOctave + 1) * N + root });
+  cells.push({ row: fullRows, col: 0, degree: 0, octave: highOctave + 1, step: (highOctave + 1) * N + root });
+  const C = degrees.length;
 
   const rows = fullRows + 1;
   const byRow = Array.from({ length: rows }, () => []);
@@ -33,15 +39,15 @@ export function createLayout(tuning, { root = 0, lowOctave = 1, highOctave = 7 }
   return {
     cells,
     rows,
-    columns: N,
+    columns: C,           // circles per full row
     get spacing() { return geo.spacing; },
 
     /** Place cells inside a box (CSS pixels). Leaves room around the edges for magnification. */
     fit(left, top, width, height) {
-      const unitsW = N - 1 + 0.5 + 2.2;              // columns + honeycomb offset + side margins
+      const unitsW = C - 1 + 0.5 + 2.2;              // columns + honeycomb offset + side margins
       const unitsH = (rows - 1) * ROW_HEIGHT + 2.2;  // rows + top/bottom margins
-      const spacing = Math.max(8, Math.min(width / unitsW, height / unitsH, 120));
-      const gridW = (N - 1 + 0.5) * spacing;
+      const spacing = Math.max(8, Math.min(width / unitsW, height / unitsH, 130));
+      const gridW = (C - 1 + 0.5) * spacing;
       const gridH = (rows - 1) * ROW_HEIGHT * spacing;
       geo.spacing = spacing;
       geo.x0 = left + (width - gridW) / 2;

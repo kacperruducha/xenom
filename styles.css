@@ -87,6 +87,7 @@ html, body {
   gap: 6px;
 }
 
+.field > span[data-busy] { color: rgba(235, 235, 245, 0.75); }
 .field > span {
   padding-left: 2px;
   font-size: 10.5px;
@@ -155,6 +156,44 @@ option, optgroup { background: #1c1c1e; color: #f2f2f7; }
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .segmented button:focus-visible { outline-offset: 0; }
+
+/* pill button (MIDI) */
+.pill {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  max-width: 150px;
+  padding: 0 12px 0 10px;
+  font: 500 13px var(--font);
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
+}
+.pill:hover { background: var(--control-hover); }
+.pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pill span { overflow: hidden; text-overflow: ellipsis; }
+.pill .dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(235, 235, 245, 0.3);
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
+}
+.pill[data-state="on"] .dot { background: var(--green); box-shadow: 0 0 8px rgba(48, 209, 88, 0.7); }
+.pill[data-state="none"] .dot { background: #ff9f0a; }
+.pill[data-state="denied"] .dot, .pill[data-state="unsupported"] .dot { background: #ff453a; }
+.pill[data-state="unsupported"] { cursor: default; color: var(--muted); }
+.pill.flash .dot { background: #fff; box-shadow: 0 0 10px #fff; transition: none; }
+
+.switch[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 
 /* switch */
 .switch {

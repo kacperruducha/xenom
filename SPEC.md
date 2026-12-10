@@ -57,10 +57,19 @@ Testing hook: `?edo=31` in the address bar switches the division (only the chrom
 ## Stages
 
 1. **v1 (this version):** circle grid, rainbow, magnification, Press / Harp, computer keyboard,
-   7 synthesized sounds, scales + root, greyed notes, names toggle, volume and reverb, saved settings.
-2. **v2:** MIDI input (Chrome / Edge; Safari has no Web MIDI), glide mode (dragging bends the pitch
-   instead of restarting the note), option to hide notes outside the scale ("In Key"), sampled
-   instruments (piano, strings, kalimba …) retuned by playback rate.
+   8 synthesized sounds, scales + root, greyed notes, names toggle, volume and reverb, saved settings.
+2. **v2 (11.12.2026):**
+   - MIDI input (Chrome, Edge, Opera, Firefox; Safari has no Web MIDI). Access is asked only after a click on
+     "Connect" and restored silently next time. Velocity, sustain pedal (CC 64), pitch wheel (±2 semitones),
+     all-notes-off. MIDI notes are spelled (C, C♯ …) and mapped onto the current tuning; notes outside the scale
+     stay silent, like everywhere else.
+   - **Glide** play mode: holding and dragging keeps one voice and slides its pitch to each circle crossed
+     (portamento ~45 ms), skipping notes outside the scale.
+   - **In key** switch: rows hold only the notes of the scale (bigger circles); computer keys continue into
+     the next octave.
+   - Sampled instruments retuned by playback rate (nearest recording per note, onset trimmed, velocity
+     darkens the tone): Grand Piano, Cello, Concert Harp, Flute, Xylophone. Recordings live in `samples/`
+     and load only when the sound is selected.
 3. **v3:** microtonal tunings in the UI (19, 22, 24, 31, 53-EDO) with names and tuning-specific scales
    (e.g. maqams for 24-EDO); computer keyboard and MIDI mapping for rows longer than 12;
    optionally an original isomorphic layout.

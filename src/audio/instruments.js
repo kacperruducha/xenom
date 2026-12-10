@@ -34,6 +34,11 @@ function stopAll(nodes, when) {
   for (const n of nodes) { try { n.stop(when); } catch { /* already stopped */ } }
 }
 
+/** Let the engine bend this voice: `pitch` outputs cents (glide, MIDI pitch bend) into every detune param. */
+function bend(pitch, ...params) {
+  if (pitch) for (const p of params) pitch.connect(p);
+}
+
 const waveCache = new WeakMap();
 function periodicWave(ctx, name, amplitudes) {
   let m = waveCache.get(ctx);
@@ -53,7 +58,7 @@ function periodicWave(ctx, name, amplitudes) {
 const velvetKeys = {
   id: 'velvet-keys',
   name: 'Velvet Keys',
-  play({ ctx, out, freq: f, velocity: v, t }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const amp = gain(ctx); amp.connect(out);
     const car = osc(ctx, 'sine', f, t);
     const car2 = osc(ctx, 'sine', f, t, 3);         // slight detune = warmth
@@ -70,12 +75,14 @@ const velvetKeys = {
     car.connect(mix); car2.connect(mix); mix.connect(amp);
 
     const nodes = [car, car2, mod];
+    bend(pitch, car.detune, car2.detune, mod.detune);
     if (f * 14 < 15000) {                            // tine "ping"
       const tine = osc(ctx, 'sine', f * 14, t);
       const tg = gain(ctx);
       tg.gain.setValueAtTime(0.12 * v, t);
       tg.gain.setTargetAtTime(0, t, 0.012);
       tine.connect(tg).connect(amp);
+      bend(pitch, tine.detune);
       nodes.push(tine);
     }
 
@@ -101,7 +108,7 @@ const velvetKeys = {
 const crystalBell = {
   id: 'crystal-bell',
   name: 'Crystal Bell',
-  play({ ctx, out, freq: f, velocity: v, t }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const amp = gain(ctx); amp.connect(out);
     const car = osc(ctx, 'sine', f, t);
     const mod = osc(ctx, 'sine', f * 3.5, t);
@@ -125,6 +132,7 @@ const crystalBell = {
     amp.gain.setTargetAtTime(0, t + 0.002, ring);
 
     const nodes = [car, mod, hum];
+    bend(pitch, car.detune, mod.detune, hum.detune);
     nodes.forEach(n => n.start(t));
     return {
       release(rt, fast) {
@@ -140,7 +148,7 @@ const crystalBell = {
 const auroraSynth = {
   id: 'aurora-synth',
   name: 'Aurora Synth',
-  play({ ctx, out, freq: f, velocity: v, t }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const amp = gain(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -168,6 +176,7 @@ const auroraSynth = {
     amp.gain.setTargetAtTime(peak * 0.7, t + 0.012, 0.25);
 
     const nodes = [...saws, sub];
+    bend(pitch, ...saws.map(s => s.detune), sub.detune, filter.detune);
     nodes.forEach(n => n.start(t));
     return {
       release(rt, fast) {
@@ -226,7 +235,7 @@ function pluckBuffer(ctx, f, v) {
 const nylonPluck = {
   id: 'nylon-pluck',
   name: 'Nylon Pluck',
-  play({ ctx, out, freq: f, velocity: v, t }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const src = ctx.createBufferSource();
     src.buffer = pluckBuffer(ctx, f, v);
     const body = ctx.createBiquadFilter();       // a little guitar-body warmth
@@ -235,6 +244,7 @@ const nylonPluck = {
     soft.type = 'lowpass'; soft.frequency.value = Math.min(f * 10 + 2500, 14000);
     const amp = gain(ctx, (0.55 + 0.45 * v) * 1.9 * clamp(Math.pow(f / 262, 0.18), 1, 1.6));
     src.connect(body).connect(soft).connect(amp).connect(out);
+    bend(pitch, src.detune, soft.detune);
     src.start(t);
     return {
       release(rt, fast) {
@@ -250,7 +260,7 @@ const nylonPluck = {
 const drawbarOrgan = {
   id: 'drawbar-organ',
   name: 'Drawbar Organ',
-  play({ ctx, out, freq: f, velocity: v, t, noise }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch, noise }) {
     const wave = periodicWave(ctx, 'organ', [1, 0.75, 0.5, 0.45, 0, 0.22, 0, 0.16]);
     const o = osc(ctx, wave, f, t);
     const lfo = osc(ctx, 'sine', 6.3, t);
@@ -271,6 +281,7 @@ const drawbarOrgan = {
     click.connect(cf).connect(cg).connect(out);
 
     const nodes = [o, lfo, click];
+    bend(pitch, o.detune);
     o.start(t); lfo.start(t); click.start(t, Math.random()); click.stop(t + 0.05);
     return {
       release(rt, fast) {
@@ -286,7 +297,7 @@ const drawbarOrgan = {
 const glassPad = {
   id: 'glass-pad',
   name: 'Glass Pad',
-  play({ ctx, out, freq: f, velocity: v, t }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const amps = Array.from({ length: 24 }, (_, i) => { const n = i + 1; return (n % 2 ? 1 : 0.55) / Math.pow(n, 1.35); });
     const wave = periodicWave(ctx, 'glass', amps);
     const l = osc(ctx, wave, f, t, -7);
@@ -313,6 +324,7 @@ const glassPad = {
     amp.gain.setTargetAtTime(peak, t, 0.22);
 
     const nodes = [l, r, air, lfo];
+    bend(pitch, l.detune, r.detune, air.detune, filter.detune);
     nodes.forEach(n => n.start(t));
     return {
       release(rt, fast) {
@@ -328,7 +340,7 @@ const glassPad = {
 const whisperWind = {
   id: 'whisper-wind',
   name: 'Whisper Wind',
-  play({ ctx, out, freq: f, velocity: v, t, noise }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch, noise }) {
     const src = ctx.createBufferSource();
     src.buffer = noise; src.loop = true;
     const bp1 = ctx.createBiquadFilter(); bp1.type = 'bandpass'; bp1.Q.value = 28;
@@ -356,6 +368,7 @@ const whisperWind = {
     amp.gain.setTargetAtTime(peak, t, 0.045);
 
     const nodes = [src, core, lfo];
+    bend(pitch, core.detune, bp1.detune, bp2.detune);
     src.start(t, Math.random() * 1.5); core.start(t); lfo.start(t);
     return {
       release(rt, fast) {
@@ -371,7 +384,7 @@ const whisperWind = {
 const ringAlien = {
   id: 'ring-alien',
   name: 'Ring Alien',
-  play({ ctx, out, freq: f, velocity: v, t }) {
+  play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const car = osc(ctx, 'triangle', f * 1.035, t);
     car.frequency.setTargetAtTime(f, t, 0.025);
     const ringMod = osc(ctx, 'sine', f * Math.SQRT2, t);
@@ -398,6 +411,7 @@ const ringAlien = {
     amp.gain.setTargetAtTime(peak * 0.55, t + 0.006, 0.35);
 
     const nodes = [car, ringMod, drift];
+    bend(pitch, car.detune, ringMod.detune, filter.detune);
     nodes.forEach(n => n.start(t));
     return {
       release(rt, fast) {
@@ -409,7 +423,143 @@ const ringAlien = {
   },
 };
 
-export const INSTRUMENTS = [velvetKeys, crystalBell, auroraSynth, nylonPluck, drawbarOrgan, glassPad, whisperWind, ringAlien];
+// ---------------------------------------------------------------------------------------------
+// Sampled instruments: recordings in samples/<folder>/<note>.mp3 (credits in samples/CREDITS.md).
+// Each note plays the nearest recording, retuned by playback rate, so every tuning stays in tune.
+
+const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+/** "Ds4" / "Fs3" / "C5" -> frequency of that note in standard 12-tone tuning (A4 = 440 Hz). */
+function noteFrequency(name) {
+  const m = /^([A-G])(s|b)?(-?\d)$/.exec(name);
+  const semis = LETTER[m[1]] + (m[2] === 's' ? 1 : m[2] === 'b' ? -1 : 0);
+  const midi = (Number(m[3]) + 1) * 12 + semis;
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+/** Loudest sample value in the buffer (all channels). */
+function peakOf(buffer) {
+  let peak = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const x = buffer.getChannelData(c);
+    for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); if (a > peak) peak = a; }
+  }
+  return peak;
+}
+
+/** Time where the sound really starts (MP3 files carry encoder silence; some recordings a quiet lead-in). */
+function onsetOf(buffer, peak, threshold = 0.006) {
+  const x = buffer.getChannelData(0);
+  const scan = Math.min(x.length, Math.floor(buffer.sampleRate * 0.6));
+  const limit = peak * threshold;
+  for (let i = 0; i < scan; i++) {
+    if (Math.abs(x[i]) > limit) return Math.max(0, i - Math.floor(buffer.sampleRate * 0.001)) / buffer.sampleRate;
+  }
+  return 0;
+}
+
+let decoder = null; // decoding needs no running AudioContext, so samples can load before the first click
+
+// `onset`: share of the peak where playback starts; raise it for slow-swelling recordings (flute).
+function sampled({ id, name, folder, notes, level = 1, release = 0.4, brightness = 1, onset = 0.006 }) {
+  const zones = notes.map(n => ({ note: n, freq: noteFrequency(n), buffer: null, start: 0, norm: 1 }));
+  let loading = null;
+
+  const ins = {
+    id, name, sampled: true,
+    progress: 0,
+
+    load(onProgress) {
+      if (loading) return loading;
+      decoder ||= new OfflineAudioContext(1, 1, 44100);
+      // Middle register first, so the most played notes are ready soonest.
+      const order = [...zones].sort((a, b) => Math.abs(Math.log2(a.freq / 300)) - Math.abs(Math.log2(b.freq / 300)));
+      let done = 0;
+      loading = Promise.all(order.map(async z => {
+        if (z.buffer) { done++; return; }
+        const res = await fetch(`samples/${folder}/${z.note}.mp3`);
+        if (!res.ok) throw new Error(`Missing sample ${folder}/${z.note}.mp3`);
+        const buf = await decoder.decodeAudioData(await res.arrayBuffer());
+        // Every recording is brought to the same peak level, so neighbouring notes match.
+        const peak = peakOf(buf) || 1;
+        z.norm = 0.9 / peak;
+        z.start = onsetOf(buf, peak, onset);
+        z.buffer = buf;
+        ins.progress = ++done / zones.length;
+        onProgress?.(ins.progress);
+      }));
+      loading.catch(() => { loading = null; });
+      return loading;
+    },
+
+    play({ ctx, out, freq: f, velocity: v, t, pitch }) {
+      let zone = null, best = Infinity;
+      for (const z of zones) {
+        if (!z.buffer) continue;
+        const d = Math.abs(Math.log2(f / z.freq));
+        if (d < best) { best = d; zone = z; }
+      }
+      if (!zone) return { release: rt => rt };
+
+      const src = ctx.createBufferSource();
+      src.buffer = zone.buffer;
+      src.playbackRate.value = f / zone.freq;
+      // Softer touch = darker tone, like a real instrument.
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.Q.value = 0.5;
+      tone.frequency.value = Math.min(20000, (1800 + 17000 * v * v) * brightness);
+      const amp = gain(ctx);
+      const peak = level * zone.norm * (0.35 + 0.65 * v);
+      amp.gain.setValueAtTime(0, t);
+      amp.gain.linearRampToValueAtTime(peak, t + 0.002);
+      src.connect(tone).connect(amp).connect(out);
+      bend(pitch, src.detune);
+      src.start(t, zone.start);
+      return {
+        release(rt, fast) {
+          const end = fadeOut(amp.gain, rt, fast || release);
+          stopAll([src], end);
+          return end;
+        },
+      };
+    },
+  };
+  return ins;
+}
+
+const octaves = (letters, from, to) => {
+  const out = [];
+  for (let o = from; o <= to; o++) for (const l of letters) out.push(`${l}${o}`);
+  return out;
+};
+
+const grandPiano = sampled({
+  id: 'grand-piano', name: 'Grand Piano', folder: 'piano', release: 0.5, level: 1.8,
+  notes: ['A0', ...octaves(['C', 'Ds', 'Fs', 'A'], 1, 7), 'C8'],
+});
+const cello = sampled({
+  id: 'cello', name: 'Cello', folder: 'cello', release: 0.35, level: 1.0,
+  notes: ['C2', 'Ds2', 'G2', 'A2', 'C3', 'Ds3', 'Fs3', 'A3', 'C4', 'Ds4', 'Fs4', 'A4', 'C5'],
+});
+const harp = sampled({
+  id: 'harp', name: 'Concert Harp', folder: 'harp', release: 1.2, level: 1.0,
+  notes: ['E1', 'G1', 'B1', 'D2', 'F2', 'A2', 'C3', 'E3', 'G3', 'B3', 'D4', 'F4', 'A4', 'C5', 'E5', 'G5', 'B5', 'D6', 'F6', 'A6', 'B6', 'D7', 'F7'],
+});
+const flute = sampled({
+  id: 'flute', name: 'Flute', folder: 'flute', release: 0.25, level: 1.0, onset: 0.12,
+  notes: ['C4', 'E4', 'A4', 'C5', 'E5', 'A5', 'C6', 'E6', 'A6', 'C7'],
+});
+const xylophone = sampled({
+  id: 'xylophone', name: 'Xylophone', folder: 'xylophone', release: 0.6, level: 1.3,
+  notes: ['G4', 'C5', 'G5', 'C6', 'G6', 'C7', 'G7', 'C8'],
+});
+
+export const INSTRUMENT_GROUPS = [
+  { group: 'Synthesized', items: [velvetKeys, crystalBell, auroraSynth, nylonPluck, drawbarOrgan, glassPad, whisperWind, ringAlien] },
+  { group: 'Sampled', items: [grandPiano, cello, harp, flute, xylophone] },
+];
+
+export const INSTRUMENTS = INSTRUMENT_GROUPS.flatMap(g => g.items);
 
 export function findInstrument(id) {
   return INSTRUMENTS.find(i => i.id === id) || INSTRUMENTS[0];
