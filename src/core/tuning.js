@@ -40,18 +40,22 @@ export function createTuning(divisions = 12, { a4 = 440 } = {}) {
     for (const L of LETTERS) {
       for (let acc = -2; acc <= 2; acc++) {
         if (acc !== 0 && sharp <= 0) continue;
-        const base = natural[L] + acc * sharp;
-        const ups = degree - base;
-        if (Math.abs(ups) > 3) continue;
-        if (base + ups < 0 || base + ups >= N) continue; // keep the letter inside this octave
-        const score = (Math.abs(acc) > 1 ? 100 : 0) + Math.abs(ups) * 10 + Math.abs(acc) * 2
-          + (acc < 0 ? 1 : 0) + (ups < 0 ? 0.5 : 0);
-        if (!best || score < best.score) best = { letter: L, acc, ups, score };
+        // wrap = −1 / +1: the name belongs to the next / previous octave (e.g. "vC" just below C).
+        for (const wrap of [0, -1, 1]) {
+          const base = natural[L] + acc * sharp + wrap * N;
+          const ups = degree - base;
+          if (Math.abs(ups) > 3) continue;
+          const score = (Math.abs(acc) > 1 ? 100 : 0) + Math.abs(ups) * 10 + Math.abs(acc) * 2
+            + (acc < 0 ? 1 : 0) + (ups < 0 ? 0.5 : 0) + (wrap ? 11 : 0) // only when it saves a lot
+            // F♭, E♯, C♭, B♯ read badly; where ups / downs exist (sharp ≥ 2) prefer vE, ^E, vC, ^B.
+            + (sharp >= 2 && ((acc === -1 && (L === 'F' || L === 'C')) || (acc === 1 && (L === 'E' || L === 'B'))) ? 9 : 0);
+          if (!best || score < best.score) best = { letter: L, acc, ups, wrap, score };
+        }
       }
     }
-    if (!best) return { letter: '', acc: 0, ups: 0, text: String(degree) };
+    if (!best) return { letter: '', acc: 0, ups: 0, wrap: 0, text: String(degree) };
     const upText = best.ups > 0 ? '^'.repeat(best.ups) : 'v'.repeat(-best.ups);
-    return { letter: best.letter, acc: best.acc, ups: best.ups, text: upText + best.letter + ACCIDENTALS[best.acc] };
+    return { letter: best.letter, acc: best.acc, ups: best.ups, wrap: best.wrap, text: upText + best.letter + ACCIDENTALS[best.acc] };
   }
 
   return {
@@ -71,8 +75,11 @@ export function createTuning(divisions = 12, { a4 = 440 } = {}) {
     /** Name of a degree inside the octave, e.g. "C♯" or "^D". */
     degreeName(degree) { return names[mod(degree, N)].text; },
 
+    /** Octave number as written with the note name (vC5 sits just below C5, so it says 5, not 4). */
+    writtenOctave(step) { return Math.floor(step / N) - names[mod(step, N)].wrap; },
+
     /** Full name with octave, e.g. "C♯4". */
-    name(step) { return names[mod(step, N)].text + Math.floor(step / N); },
+    name(step) { return names[mod(step, N)].text + (Math.floor(step / N) - names[mod(step, N)].wrap); },
 
     /** Cents above C of the same octave. */
     cents(step) { return (mod(step, N) * 1200) / N; },
@@ -96,5 +103,13 @@ export function createTuning(divisions = 12, { a4 = 440 } = {}) {
   };
 }
 
-/** Octave divisions the app knows about (only 12 is exposed in the UI for now, see SPEC.md). */
-export const KNOWN_DIVISIONS = [12, 19, 22, 24, 31, 53];
+/** Tunings offered in the app. */
+export const TUNINGS = [
+  { divisions: 12, name: '12 · Standard', about: 'Standard tuning: 12 equal semitones per octave' },
+  { divisions: 19, name: '19 per octave', about: '19 per octave: sweeter thirds, C♯ and D♭ are different notes' },
+  { divisions: 22, name: '22 per octave', about: '22 per octave: bright, wide thirds; the count echoes the 22 shrutis of Indian theory' },
+  { divisions: 24, name: '24 · Quarter tones', about: '24 per octave: quarter tones, as in Arabic maqam music' },
+  { divisions: 31, name: '31 per octave', about: '31 per octave: near-pure thirds and neutral intervals (Huygens, Fokker)' },
+  { divisions: 53, name: '53 per octave', about: '53 per octave: almost pure fifths and thirds, used in Turkish makam theory' },
+];
+export const KNOWN_DIVISIONS = TUNINGS.map(t => t.divisions);

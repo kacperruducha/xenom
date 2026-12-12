@@ -8,7 +8,7 @@ const ROW_HEIGHT = Math.sqrt(3) / 2; // honeycomb row distance, in units of circ
  * @param {object} opts
  * @param {number} opts.root        root degree (0 … N−1); every row starts here
  * @param {number} [opts.lowOctave=1]
- * @param {number} [opts.highOctave=7]  last full row; one extra circle (the next root) sits above it
+ * @param {number} [opts.highOctave=7]  top row
  * @param {Set<number>|null} [opts.only]  "In Key": keep only these degrees (relative to the root)
  *
  * Every cell: { row, col, degree, octave, step }. `degree` is the distance from the root in steps;
@@ -26,11 +26,9 @@ export function createLayout(tuning, { root = 0, lowOctave = 1, highOctave = 7, 
       cells.push({ row: r, col, degree, octave, step: octave * N + root + degree });
     });
   }
-  // The closing root note on top (C8 when the root is C).
-  cells.push({ row: fullRows, col: 0, degree: 0, octave: highOctave + 1, step: (highOctave + 1) * N + root });
   const C = degrees.length;
 
-  const rows = fullRows + 1;
+  const rows = fullRows;
   const byRow = Array.from({ length: rows }, () => []);
   for (const c of cells) byRow[c.row].push(c);
 

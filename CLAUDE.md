@@ -21,4 +21,4 @@ Design decisions, quality bar and roadmap: `SPEC.md` (read it first).
 
 ## Run
 `python3 -m http.server 8003` in this folder, then http://localhost:8003/.
-Testing hook: `?edo=31` switches the octave division.
+Link parameter: `?edo=31` opens that tuning without saving it. Tunings offered: `TUNINGS` in `src/core/tuning.js`.

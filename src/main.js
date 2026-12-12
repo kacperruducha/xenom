@@ -1,6 +1,6 @@
 // Xenom: wiring of tuning, layout, view, audio, input and the control bar.
 
-import { createTuning, KNOWN_DIVISIONS } from './core/tuning.js';
+import { createTuning, KNOWN_DIVISIONS, TUNINGS } from './core/tuning.js';
 import { findScale, scaleDegrees, scalesFor } from './core/scales.js';
 import { createLayout } from './core/layout.js';
 import { GridView } from './ui/grid-view.js';
@@ -10,29 +10,38 @@ import { attachPointer } from './input/pointer.js';
 import { attachKeyboard, KEY_ROWS } from './input/keyboard.js';
 import { createMidi } from './input/midi.js';
 
-// ---------- tuning (12 by default; ?edo=31 etc. for testing, see SPEC.md) ----------
-const requested = Number(new URLSearchParams(location.search).get('edo'));
-const tuning = createTuning(KNOWN_DIVISIONS.includes(requested) ? requested : 12);
-const N = tuning.divisions;
 const mod = (a, n) => ((a % n) + n) % n;
 
 // ---------- settings ----------
 const STORAGE_KEY = 'xenom.settings.v1';
 const DEFAULTS = {
-  sound: 'velvet-keys', scale: 'chromatic', root: 0, inKey: false, mode: 'press', names: true,
+  tuning: 12, sound: 'velvet-keys', scale: 'chromatic', root: 0, inKey: false, mode: 'press', names: true,
   volume: 0.8, reverb: 0.3, keyRow: 2,
 };
 const settings = { ...DEFAULTS, ...load() };
-if (N !== 12) { settings.root = 0; settings.scale = 'chromatic'; }
 if (!['press', 'glide', 'harp'].includes(settings.mode)) settings.mode = 'press';
+if (!KNOWN_DIVISIONS.includes(settings.tuning)) settings.tuning = 12;
+
+// ?edo=31 in the address opens a tuning without changing the saved settings (handy for sharing a link).
+const requested = Number(new URLSearchParams(location.search).get('edo'));
+const linkTuning = KNOWN_DIVISIONS.includes(requested) ? requested : 0;
+if (linkTuning && linkTuning !== settings.tuning) { settings.tuning = linkTuning; settings.root = 0; settings.scale = 'chromatic'; }
 
 function load() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
 }
 function save() {
-  if (N !== 12) return; // test tunings don't overwrite the user's settings
+  if (linkTuning) return;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* private mode */ }
 }
+
+// ---------- tuning ----------
+let tuning, N;
+function setTuning(divisions) {
+  tuning = createTuning(divisions);
+  N = tuning.divisions;
+}
+setTuning(settings.tuning);
 
 // ---------- core objects ----------
 const $ = id => document.getElementById(id);
@@ -50,18 +59,29 @@ const playable = cell => inScale(cell.degree);
 
 view.isPlayable = playable;
 view.showNames = settings.names;
-view.labelOf = step => ({ name: tuning.degreeName(step), octave: tuning.octave(step) });
+view.labelOf = step => ({ name: tuning.degreeName(step), octave: tuning.writtenOctave(step) });
 
 function rebuild() {
   degrees = scaleDegrees(findScale(settings.scale), tuning);
   layout = createLayout(tuning, { root: settings.root, only: settings.inKey ? degrees : null });
   view.setLayout(layout);
-  settings.keyRow = Math.max(0, Math.min(layout.rows - 3, settings.keyRow));
-  updateKeyRows();
+  settings.keyRow = Math.max(0, Math.min(layout.rows - 1, settings.keyRow));
+  refreshKeys();
 }
 
-function updateKeyRows() {
-  view.keyRows = KEY_ROWS.map((r, i) => ({ row: settings.keyRow + i, label: r.label }));
+// The computer keys walk through the playable notes in pitch order: the A-row plays the first 12
+// from the start of row `keyRow`, the Q-row the next 12, the digit row the 12 after that.
+// With 12 notes per row this is one row per key row; long rows (24, 53) and scales just continue.
+let keySeq = [];
+function refreshKeys() {
+  keySeq = layout.cells.filter(playable).sort((a, b) => a.step - b.step);
+  const start = keySeq.findIndex(c => c.row >= settings.keyRow);
+  view.keyRows = start < 0 ? [] : KEY_ROWS.map((r, i) => ({ step: keySeq[start + i * 12]?.step, label: r.label }))
+    .filter(k => k.step != null);
+}
+function keyCell(keyRow, col) {
+  const start = keySeq.findIndex(c => c.row >= settings.keyRow);
+  return start < 0 ? null : keySeq[start + keyRow * 12 + col] || null;
 }
 
 // ---------- playing notes ----------
@@ -115,17 +135,13 @@ const pointer = attachPointer(canvas, {
 });
 
 attachKeyboard({
-  baseRow: () => settings.keyRow,
   shift: d => {
-    const next = Math.max(0, Math.min(layout.rows - 3, settings.keyRow + d));
+    const next = Math.max(0, Math.min(layout.rows - 1, settings.keyRow + d));
     if (next === settings.keyRow) return;
-    settings.keyRow = next; updateKeyRows(); save();
+    settings.keyRow = next; refreshKeys(); save();
   },
-  // Keys past the end of a short row (In key) continue into the next octave.
-  play: (source, row, col) => {
-    const len = layout.columns;
-    const r = row + Math.floor(col / len), c = col % len;
-    const cell = layout.cells.find(k => k.row === r && k.col === c);
+  play: (source, keyRow, col) => {
+    const cell = keyCell(keyRow, col);
     if (cell) play(source, cell.step);
   },
   stop,
@@ -136,10 +152,19 @@ window.addEventListener('blur', () => { pointer.releaseAll(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) panic(); });
 
 // ---------- MIDI ----------
-// MIDI note numbers are 12-tone; each one is spelled (C, C♯, D …) and mapped onto the current tuning.
-const MIDI_SPELLING = ['1', '#1', '2', '#2', '3', '4', '#4', '5', '#5', '6', '#6', '7'];
-const midiDegree = MIDI_SPELLING.map(i => tuning.interval(i));
-const midiStep = note => (Math.floor(note / 12) - 1) * N + midiDegree[note % 12];
+// 12 per octave: MIDI note numbers map straight onto the notes (60 = C4).
+// Other tunings: middle C (60) still plays C4, and every key up or down is the next playable step,
+// so a normal keyboard reaches all the microtones (and, with a scale, only the scale's notes).
+function midiStep(note) {
+  const c4 = 4 * N;
+  if (N === 12) return c4 + note - 60;
+  let step = c4;
+  while (!inScale(step - settings.root)) step++;   // anchor: first playable note from C4 up
+  let k = note - 60;
+  const dir = Math.sign(k);
+  while (k !== 0) { step += dir; if (inScale(step - settings.root)) k -= dir; }
+  return step;
+}
 
 let pedal = false;
 const sustained = new Set(); // MIDI sources released while the pedal is down
@@ -221,22 +246,49 @@ soundSel.addEventListener('change', () => {
   settings.sound = soundSel.value; selectSound(settings.sound); save(); soundSel.blur();
 });
 
-for (const g of scalesFor(tuning)) {
-  const og = document.createElement('optgroup');
-  og.label = g.group;
-  for (const s of g.scales) og.append(new Option(s.name, s.id));
-  scaleSel.append(og);
+function fillScales() {
+  scaleSel.replaceChildren();
+  const groups = scalesFor(tuning);
+  for (const g of groups) {
+    const og = document.createElement('optgroup');
+    og.label = g.group;
+    for (const s of g.scales) og.append(new Option(s.name, s.id));
+    scaleSel.append(og);
+  }
+  if (!groups.some(g => g.scales.some(s => s.id === settings.scale))) settings.scale = 'chromatic';
+  scaleSel.value = settings.scale;
 }
-scaleSel.value = findScale(settings.scale).id;
 scaleSel.addEventListener('change', () => {
   settings.scale = scaleSel.value;
   if (settings.inKey) { panic(); rebuild(); }
-  else degrees = scaleDegrees(findScale(settings.scale), tuning);
+  else { degrees = scaleDegrees(findScale(settings.scale), tuning); refreshKeys(); }
   showInKey(); save(); scaleSel.blur();
 });
 
-for (let d = 0; d < N; d++) rootSel.add(new Option(tuning.degreeName(d), String(d)));
-rootSel.value = String(settings.root);
+function fillRoots() {
+  rootSel.replaceChildren();
+  for (let d = 0; d < N; d++) rootSel.add(new Option(tuning.degreeName(d), String(d)));
+  settings.root = mod(settings.root, N);
+  rootSel.value = String(settings.root);
+}
+
+const tuningSel = $('tuning');
+for (const t of TUNINGS) tuningSel.add(new Option(t.name, String(t.divisions)));
+function showTuning() {
+  tuningSel.value = String(N);
+  tuningSel.title = TUNINGS.find(t => t.divisions === N)?.about || '';
+}
+tuningSel.addEventListener('change', () => {
+  panic();
+  const rootName = tuning.degreeName(settings.root);
+  setTuning(Number(tuningSel.value));
+  settings.tuning = N;
+  // Keep the root if the new tuning has a note with the same name (D stays D), otherwise C.
+  const same = [...Array(N).keys()].find(d => tuning.degreeName(d) === rootName);
+  settings.root = same ?? 0;
+  fillRoots(); fillScales(); showTuning();
+  rebuild(); showInKey(); save(); tuningSel.blur();
+});
 rootSel.addEventListener('change', () => {
   panic();
   settings.root = Number(rootSel.value);
@@ -313,5 +365,9 @@ function updateInsets() {
 new ResizeObserver(updateInsets).observe($('bar'));
 window.addEventListener('resize', updateInsets);
 
+fillRoots();
+fillScales();
+showTuning();
+showInKey();
 rebuild();
 updateInsets();

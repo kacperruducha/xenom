@@ -50,7 +50,7 @@ html, body {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: center;
-  gap: 10px 18px;
+  gap: 10px 14px;
   width: max-content;
   max-width: calc(100vw - 24px);
   padding: 10px 18px 12px;
@@ -106,11 +106,11 @@ select,
 select {
   appearance: none;
   -webkit-appearance: none;
-  min-width: 150px;
-  padding: 0 30px 0 11px;
+  min-width: 128px;
+  padding: 0 28px 0 10px;
   font: 500 13px var(--font);
   color: var(--text);
-  background: var(--control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ebebf5' stroke-opacity='.55' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center / 10px 6px;
+  background: var(--control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ebebf5' stroke-opacity='.55' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 10px 6px;
   border: 1px solid var(--stroke);
   border-radius: 10px;
   cursor: pointer;
@@ -118,6 +118,7 @@ select {
 }
 
 select.narrow { min-width: 74px; }
+select.mid { min-width: 118px; }
 select:hover { background-color: var(--control-hover); }
 option, optgroup { background: #1c1c1e; color: #f2f2f7; }
 
@@ -228,7 +229,7 @@ option, optgroup { background: #1c1c1e; color: #f2f2f7; }
 .range input {
   -webkit-appearance: none;
   appearance: none;
-  width: 108px;
+  width: 84px;
   height: 30px;
   margin: 0;
   background: transparent;

@@ -33,7 +33,7 @@ export class GridView {
     this.showNames = true;
     this.isPlayable = () => true;
     this.labelOf = step => ({ name: String(step), octave: '' });
-    this.keyRows = [];            // [{ row, label }]
+    this.keyRows = [];            // [{ step, label }]: first note of each computer-key row
     this.last = performance.now();
     this.resize();
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -166,6 +166,7 @@ export class GridView {
       if (this.showNames && r > 9) this.#label(c, x, y, r, lit, v.dim);
     }
 
+    this.#drawKeyBadges(R);
     this.#drawRipples(now, R);
   }
 
@@ -176,13 +177,20 @@ export class GridView {
     ctx.fillStyle = dark ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`;
     const { name, octave } = this.labelOf(c.step);
     const oct = String(octave);
-    const fs = Math.max(8, r * 0.52);
-    const fo = fs * 0.62;
+    let fs = Math.max(8, r * 0.52);
+    let fo = fs * 0.62;
     ctx.textBaseline = 'alphabetic';
     ctx.font = `600 ${fs}px ${FONT}`;
-    const wn = ctx.measureText(name).width;
+    let wn = ctx.measureText(name).width;
     ctx.font = `500 ${fo}px ${FONT}`;
-    const wo = ctx.measureText(oct).width;
+    let wo = ctx.measureText(oct).width;
+    // Long microtonal names ("^^C♯4") shrink to fit; too small to read means no label (magnify to see it).
+    const room = r * 1.6;
+    if (wn + wo + 1 > room) {
+      const k = room / (wn + wo + 1);
+      fs *= k; fo *= k; wn *= k; wo *= k;
+      if (fs < 7) return;
+    }
     const x0 = x - (wn + wo + 1) / 2;
     const base = y + fs * 0.36;
     ctx.font = `600 ${fs}px ${FONT}`;
@@ -193,12 +201,13 @@ export class GridView {
     ctx.globalAlpha = 1;
   }
 
+  /** Key-row pills left of the grid, for key rows that start at the beginning of a circle row. */
   #drawKeyRows(R) {
     const { ctx } = this;
     const L = this.layout;
-    for (const { row, label } of this.keyRows) {
-      const first = L.cells.find(c => c.row === row && c.col === 0);
-      if (!first) continue;
+    for (const { step, label } of this.keyRows) {
+      const first = L.cells.find(c => c.step === step);
+      if (!first || first.col !== 0) continue;
       const x = first.x - L.spacing * 0.95, y = first.y;
       const h = Math.max(14, R * 0.62), w = h * 1.25;
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
@@ -207,6 +216,28 @@ export class GridView {
       ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h * 0.28); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(235,235,245,0.6)';
       ctx.font = `600 ${h * 0.5}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, y + 0.5);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  /** Key rows that start mid-row (long rows, scales): a small badge on their first circle. */
+  #drawKeyBadges(R) {
+    const { ctx } = this;
+    const L = this.layout;
+    for (const { step, label } of this.keyRows) {
+      const c = L.cells.find(k => k.step === step);
+      if (!c || c.col === 0) continue;
+      const r = R * c.vs.s;
+      const x = c.x + c.vs.dx - r * 0.72, y = c.y + c.vs.dy - r * 0.72;
+      const h = Math.max(12, R * 0.5), w = h * 1.15;
+      ctx.fillStyle = 'rgba(28,28,32,0.92)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h * 0.3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(235,235,245,0.85)';
+      ctx.font = `600 ${h * 0.55}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(label, x, y + 0.5);
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';

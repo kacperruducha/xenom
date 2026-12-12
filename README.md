@@ -11,7 +11,8 @@ Live: https://xenom-nine.vercel.app
 - ~30 scales with any root note: notes outside the scale grey out, or hide them with **In key**.
 - Play with the mouse, touch, the computer keyboard or a MIDI keyboard (velocity, sustain pedal,
   pitch wheel; Chrome, Edge, Opera, Firefox).
-- Built on an equal-division-of-the-octave pitch model, ready for microtonal tunings (19, 24, 31, 53 …).
+- Microtonal tunings: 12, 19, 22, 24 (quarter tones), 31 and 53 notes per octave, with readable note names
+  (ups and downs) and Arabic maqam scales (Rast, Bayati, Saba, Sikah, Huzam) where neutral steps exist.
 
 ## Run locally
 
@@ -31,8 +32,12 @@ Then open http://localhost:8003/.
 | `↑` / `↓` | move the keyboard rows up / down by an octave |
 | `esc` | silence every note |
 
-With **In key** on, a row holds only the notes of the scale and the keys continue into the next
-octave, so every key plays a note of the scale.
+The keys walk through the playable notes in pitch order: each key row plays the next 12 notes. With 12 notes
+per octave that is one circle row per key row; in bigger tunings or with a scale they continue, and a small
+badge marks where each key row starts. With **In key** on, a row holds only the notes of the scale.
+
+A MIDI keyboard plays the normal 12 notes in standard tuning. In other tunings middle C still plays C4 and
+every key moves one step of the tuning, so all the microtones are reachable.
 
 Sampled sounds use CC BY 3.0 recordings; see [samples/CREDITS.md](samples/CREDITS.md).
 

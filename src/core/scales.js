@@ -58,7 +58,21 @@ export const SCALE_GROUPS = [
   },
 ];
 
-export const SCALES = SCALE_GROUPS.flatMap(g => g.scales);
+// Arabic maqam scales with neutral ("half-flat") steps. "v" lowers by one step of the tuning:
+// in 24 per octave that is a quarter tone, so v3 is the neutral third (E half-flat above C).
+// They need a tuning with a step between the minor and major interval (24, 31, 53, 22).
+export const MAQAM_GROUP = {
+  group: 'Maqam (neutral steps)',
+  scales: [
+    { id: 'maqam-rast', name: 'Rast', intervals: '1 2 v3 4 5 6 v7' },
+    { id: 'maqam-bayati', name: 'Bayati', intervals: '1 v2 b3 4 5 b6 b7' },
+    { id: 'maqam-saba', name: 'Saba', intervals: '1 v2 b3 b4 5 b6 b7' },
+    { id: 'maqam-sikah', name: 'Sikah', intervals: '1 v2 v3 4 5 v6 v7' },
+    { id: 'maqam-huzam', name: 'Huzam', intervals: '1 v2 v3 v4 ^5 v6 v7' },
+  ],
+};
+
+export const SCALES = [...SCALE_GROUPS, MAQAM_GROUP].flatMap(g => g.scales);
 
 export function findScale(id) {
   return SCALES.find(s => s.id === id) || SCALES[0];
@@ -74,8 +88,10 @@ export function scaleDegrees(scale, tuning) {
   return new Set(scale.intervals.split(/\s+/).map(i => ((tuning.interval(i) % N) + N) % N));
 }
 
-/** Scales that make sense in a tuning. Non-12 tunings get only the chromatic scale for now (SPEC.md, v3). */
+/**
+ * Scales that make sense in a tuning. The spelled 12-tone scales map onto every tuning through the
+ * chain of fifths; maqams only where a sharp is at least two steps, so a neutral step exists.
+ */
 export function scalesFor(tuning) {
-  if (tuning.divisions === 12) return SCALE_GROUPS;
-  return [{ group: 'Basic', scales: [SCALES[0]] }];
+  return tuning.sharp >= 2 ? [...SCALE_GROUPS, MAQAM_GROUP] : SCALE_GROUPS;
 }

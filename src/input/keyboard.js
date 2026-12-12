@@ -12,9 +12,8 @@ KEY_ROWS.forEach((r, ri) => r.codes.forEach((code, col) => lookup.set(code, { ri
 
 /**
  * @param {object} h
- * @param {() => number} h.baseRow                    grid row played by the A-row
  * @param {(delta: number) => void} h.shift            move the key rows up / down
- * @param {(source, rowIndex, col) => void} h.play     rowIndex is the grid row
+ * @param {(source, keyRow, col) => void} h.play       keyRow 0 = A-row, 1 = Q-row, 2 = digit row; col 0–11
  * @param {(source) => void} h.stop
  * @param {() => void} h.panic                          stop every note
  */
@@ -36,7 +35,7 @@ export function attachKeyboard(h) {
     e.preventDefault();
     if (e.repeat || down.has(e.code)) return;
     down.add(e.code);
-    h.play(`key:${e.code}`, h.baseRow() + k.ri, k.col);
+    h.play(`key:${e.code}`, k.ri, k.col);
   });
 
   window.addEventListener('keyup', e => {
