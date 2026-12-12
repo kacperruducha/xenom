@@ -4,7 +4,7 @@ A browser instrument made of colored circles. Each circle is one pitch; each row
 painted in its own color of the rainbow. Hover to magnify; press to play, switch to Glide to slide
 between notes, or to Harp to play just by moving over the circles.
 
-Live: https://xenom-nine.vercel.app
+Live: https://kacperruducha.github.io/xenom/
 
 - Pure HTML + JavaScript (ES modules), Web Audio API, no build step.
 - Eight synthesized sounds and five sampled instruments (piano, cello, harp, flute, xylophone).

@@ -21,7 +21,8 @@ This file records what was agreed with the user and the plan for later stages.
   Notes outside the scale turn grey and do not play.
 - **Note names:** on / off toggle.
 - **Language:** everything in English (UI, code, comments, docs, commits). Conversation with the user is in Polish.
-- **Hosting:** public GitHub repo, Vercel (static site). No database: settings live in `localStorage`.
+- **Hosting:** public GitHub repo, published with GitHub Pages from `main` (static site; moved from Vercel on 12.12.2026).
+  No database: settings live in `localStorage`.
 
 ## Quality bar
 

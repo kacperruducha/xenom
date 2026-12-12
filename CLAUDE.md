@@ -8,7 +8,7 @@ Design decisions, quality bar and roadmap: `SPEC.md` (read it first).
 - Plain HTML + JS ES modules, no build step. Dependencies go into the repo (`vendor/`), never from a CDN.
 - Audio starts only after a user gesture (`AudioContext.resume()`); all parameter changes use `setTargetAtTime`.
 - Pitch is always a **step** in a tuning (`src/core/tuning.js`), never a MIDI number or a hard-coded 12. Keep it that way so microtonal tunings keep working.
-- Commit / push only when the user asks.
+- Commit / push only when the user asks. A push to `main` publishes the site (GitHub Pages, https://kacperruducha.github.io/xenom/), usually within a minute.
 
 ## Structure
 - `index.html`, `styles.css`, `src/main.js` (wiring + settings).
