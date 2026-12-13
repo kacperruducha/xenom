@@ -1,8 +1,8 @@
 // Canvas view of the circle grid: colors per octave, smooth honeycomb magnification, glow and ripples.
 
 // Octave colors, violet (lowest octave) to red.
-// Dark: Apple dark-mode system colors, bright enough for black note names on every circle.
-// Light: deeper tones of the same rainbow, so white note names stay readable on a white page.
+// Both appearances use the same bright Apple system colors with black note names
+// (white names are unreadable on bright yellow, and deeper tones looked muddy).
 export const THEMES = {
   dark: {
     colors: ['#BF5AF2', '#7D7AFF', '#0A84FF', '#30D158', '#FFD60A', '#FF9F0A', '#FF453A', '#F2F2F7'],
@@ -13,9 +13,9 @@ export const THEMES = {
     badge: { fill: 'rgba(28,28,32,0.92)', stroke: 'rgba(255,255,255,0.28)', text: 'rgba(235,235,245,0.85)' },
   },
   light: {
-    colors: ['#A347D6', '#5150D9', '#0071E3', '#1E9E48', '#D99A00', '#F07800', '#E33B30', '#8E8E93'],
-    text: [255, 255, 255], textAlpha: 0.97, shadow: 'rgba(0,0,0,0.28)',
-    glowTo: [255, 255, 255], glowMix: 0.16,
+    colors: ['#BF5AF2', '#7D7AFF', '#0A84FF', '#30D158', '#FFD60A', '#FF9F0A', '#FF453A', '#8E8E93'],
+    text: [0, 0, 0], textAlpha: 0.84, shadow: null,
+    glowTo: [255, 255, 255], glowMix: 0.3,
     outline: 'rgba(0,0,0,0.16)',
     pill: { fill: 'rgba(0,0,0,0.04)', stroke: 'rgba(0,0,0,0.10)', text: 'rgba(60,60,67,0.7)' },
     badge: { fill: 'rgba(255,255,255,0.95)', stroke: 'rgba(0,0,0,0.16)', text: 'rgba(28,28,30,0.85)' },
