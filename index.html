@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050507">
+  <script>
+    // Set the appearance before the first paint, so a light page never flashes dark (and the other way round).
+    try {
+      const t = (JSON.parse(localStorage.getItem('xenom.settings.v1')) || {}).theme || 'auto';
+      const light = t === 'light' || (t === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+      if (light) document.documentElement.dataset.theme = 'light';
+    } catch { /* private mode */ }
+  </script>
   <meta name="description" content="Xenom: a browser instrument made of colored circles, one per pitch, one row per octave.">
   <title>Xenom</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -13,7 +21,7 @@
   <canvas id="grid" aria-label="Instrument: rows of circles, one circle per note. Hold and drag to play."></canvas>
 
   <header class="bar" id="bar">
-    <div class="brand" aria-label="Xenom">Xenom</div>
+    <div class="brand" aria-label="Xenom">xenom</div>
 
     <label class="field">
       <span id="sound-label">Sound</span>
@@ -114,6 +122,12 @@
     </div>
 
     <div class="panel-section panel-grid">
+      <span id="theme-label">Appearance</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="theme-label" id="theme">
+        <button type="button" role="radio" data-theme="auto" title="Follow the system setting">Auto</button>
+        <button type="button" role="radio" data-theme="light">Light</button>
+        <button type="button" role="radio" data-theme="dark">Dark</button>
+      </div>
       <span id="names-label">Note names</span>
       <button type="button" class="switch" role="switch" id="names" aria-labelledby="names-label"><i></i></button>
       <label for="reverb">Reverb</label>

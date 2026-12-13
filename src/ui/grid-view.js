@@ -1,7 +1,27 @@
 // Canvas view of the circle grid: colors per octave, smooth honeycomb magnification, glow and ripples.
 
-// Apple dark-mode system colors, violet (lowest octave) to red, white for the closing top note.
-export const OCTAVE_COLORS = ['#BF5AF2', '#5E5CE6', '#0A84FF', '#30D158', '#FFD60A', '#FF9F0A', '#FF453A', '#F2F2F7'];
+// Octave colors, violet (lowest octave) to red.
+// Dark: Apple dark-mode system colors, bright enough for black note names on every circle.
+// Light: deeper tones of the same rainbow, so white note names stay readable on a white page.
+export const THEMES = {
+  dark: {
+    colors: ['#BF5AF2', '#7D7AFF', '#0A84FF', '#30D158', '#FFD60A', '#FF9F0A', '#FF453A', '#F2F2F7'],
+    text: [0, 0, 0], textAlpha: 0.84, shadow: null,
+    glowTo: [255, 255, 255], glowMix: 0.35,
+    outline: 'rgba(255,255,255,0.10)',
+    pill: { fill: 'rgba(255,255,255,0.07)', stroke: 'rgba(255,255,255,0.14)', text: 'rgba(235,235,245,0.6)' },
+    badge: { fill: 'rgba(28,28,32,0.92)', stroke: 'rgba(255,255,255,0.28)', text: 'rgba(235,235,245,0.85)' },
+  },
+  light: {
+    colors: ['#A347D6', '#5150D9', '#0071E3', '#1E9E48', '#D99A00', '#F07800', '#E33B30', '#8E8E93'],
+    text: [255, 255, 255], textAlpha: 0.97, shadow: 'rgba(0,0,0,0.28)',
+    glowTo: [255, 255, 255], glowMix: 0.16,
+    outline: 'rgba(0,0,0,0.16)',
+    pill: { fill: 'rgba(0,0,0,0.04)', stroke: 'rgba(0,0,0,0.10)', text: 'rgba(60,60,67,0.7)' },
+    badge: { fill: 'rgba(255,255,255,0.95)', stroke: 'rgba(0,0,0,0.16)', text: 'rgba(28,28,30,0.85)' },
+  },
+};
+export const OCTAVE_COLORS = THEMES.dark.colors;
 
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Helvetica Neue", system-ui, sans-serif';
 const RADIUS = 0.41;        // circle radius as a share of the spacing
@@ -16,10 +36,6 @@ function rgb(hex) {
 }
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-function luminance([r, g, b]) {
-  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-}
 
 export class GridView {
   constructor(canvas) {
@@ -31,6 +47,7 @@ export class GridView {
     this.active = new Map();      // step -> number of sources holding it
     this.ripples = [];
     this.showNames = true;
+    this.theme = THEMES.dark;
     this.isPlayable = () => true;
     this.labelOf = step => ({ name: String(step), octave: '' });
     this.keyRows = [];            // [{ step, label }]: first note of each computer-key row
@@ -42,11 +59,20 @@ export class GridView {
 
   setLayout(layout) {
     this.layout = layout;
-    for (const c of layout.cells) {
-      c.palette = rgb(OCTAVE_COLORS[Math.max(0, Math.min(c.band ?? c.row, OCTAVE_COLORS.length - 1))]);
-      c.vs = { s: 1, glow: 0, dx: 0, dy: 0, dim: this.isPlayable(c) ? 0 : 1 };
-    }
+    for (const c of layout.cells) c.vs = { s: 1, glow: 0, dx: 0, dy: 0, dim: this.isPlayable(c) ? 0 : 1 };
+    this.#paint();
     this.#fit();
+  }
+
+  /** 'dark' or 'light'. */
+  setTheme(name) {
+    this.theme = THEMES[name] || THEMES.dark;
+    this.#paint();
+  }
+
+  #paint() {
+    const colors = this.theme.colors;
+    for (const c of this.layout?.cells || []) c.palette = rgb(colors[Math.max(0, Math.min(c.band ?? c.row, colors.length - 1))]);
   }
 
   resize() {
@@ -137,7 +163,8 @@ export class GridView {
       const v = c.vs;
       const x = c.x + v.dx, y = c.y + v.dy, r = R * v.s;
       const base = c.palette;
-      const lit = mix(base, [255, 255, 255], 0.35 * v.glow);
+      const T = this.theme;
+      const lit = mix(base, T.glowTo, T.glowMix * v.glow);
       const alpha = 1 - 0.9 * v.dim;
 
       // Glow behind active notes.
@@ -159,23 +186,25 @@ export class GridView {
 
       // Out-of-scale notes keep a faint outline so the grid stays readable.
       if (v.dim > 0.02) {
-        ctx.strokeStyle = `rgba(255,255,255,${0.10 * v.dim})`;
+        ctx.globalAlpha = v.dim;
+        ctx.strokeStyle = T.outline;
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(x, y, r - 0.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
       }
 
-      if (this.showNames && r > 9) this.#label(c, x, y, r, lit, v.dim);
+      if (this.showNames && r > 9) this.#label(c, x, y, r, v.dim);
     }
 
     this.#drawKeyBadges(R);
     this.#drawRipples(now, R);
   }
 
-  #label(c, x, y, r, color, dim) {
+  #label(c, x, y, r, dim) {
     const { ctx } = this;
-    const dark = luminance(color) > 0.42;
-    const a = (1 - 0.75 * dim) * (dark ? 0.82 : 0.95);
-    ctx.fillStyle = dark ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`;
+    const T = this.theme;
+    // One text color for every circle (black in dark mode, white in light mode), so names never flip.
+    ctx.fillStyle = css(T.text, T.textAlpha * (1 - 0.75 * dim));
     const { name, octave } = this.labelOf(c.step);
     const oct = String(octave);
     let fs = Math.max(8, r * 0.52);
@@ -194,12 +223,14 @@ export class GridView {
     }
     const x0 = x - (wn + wo + 1) / 2;
     const base = y + fs * 0.36;
+    if (T.shadow && dim < 0.5) { ctx.shadowColor = T.shadow; ctx.shadowBlur = Math.max(1.5, fs * 0.12); ctx.shadowOffsetY = 0.5; }
     ctx.font = `600 ${fs}px ${FONT}`;
     ctx.fillText(name, x0, base);
     ctx.font = `500 ${fo}px ${FONT}`;
     ctx.globalAlpha = 0.7;
     ctx.fillText(oct, x0 + wn + 1, base + fo * 0.15);
     ctx.globalAlpha = 1;
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   }
 
   /** Key-row pills left of the grid, for key rows that start at the beginning of a circle row. */
@@ -211,11 +242,12 @@ export class GridView {
       if (!first || L.kind !== 'octaves' || first.col !== 0) continue;
       const x = first.x - L.spacing * 0.95, y = first.y;
       const h = Math.max(14, R * 0.62), w = h * 1.25;
-      ctx.fillStyle = 'rgba(255,255,255,0.07)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      const P = this.theme.pill;
+      ctx.fillStyle = P.fill;
+      ctx.strokeStyle = P.stroke;
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h * 0.28); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(235,235,245,0.6)';
+      ctx.fillStyle = P.text;
       ctx.font = `600 ${h * 0.5}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(label, x, y + 0.5);
@@ -233,11 +265,12 @@ export class GridView {
       const r = R * c.vs.s;
       const x = c.x + c.vs.dx - r * 0.72, y = c.y + c.vs.dy - r * 0.72;
       const h = Math.max(12, R * 0.5), w = h * 1.15;
-      ctx.fillStyle = 'rgba(28,28,32,0.92)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      const B = this.theme.badge;
+      ctx.fillStyle = B.fill;
+      ctx.strokeStyle = B.stroke;
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h * 0.3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(235,235,245,0.85)';
+      ctx.fillStyle = B.text;
       ctx.font = `600 ${h * 0.55}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(label, x, y + 0.5);
@@ -253,7 +286,7 @@ export class GridView {
       const p = (now - rp.t0) / life;
       const e = 1 - Math.pow(1 - p, 3);
       const c = rp.c;
-      ctx.strokeStyle = css(mix(c.palette, [255, 255, 255], 0.3), 0.55 * (1 - p));
+      ctx.strokeStyle = css(this.theme === THEMES.light ? c.palette : mix(c.palette, [255, 255, 255], 0.3), 0.55 * (1 - p));
       ctx.lineWidth = 2 * (1 - p) + 0.5;
       ctx.beginPath();
       ctx.arc(c.x + c.vs.dx, c.y + c.vs.dy, R * c.vs.s * (1 + 0.9 * e), 0, Math.PI * 2);

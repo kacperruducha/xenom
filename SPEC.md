@@ -1,6 +1,6 @@
 # Xenom: specification
 
-Xenom is a browser instrument: rows of colored circles on a dark background, one circle per pitch.
+Xenom is a browser instrument: rows of colored circles on a dark (or light) background, one circle per pitch.
 This file records what was agreed with the user and the plan for later stages.
 
 ## Agreed decisions (10.12.2026)
@@ -10,6 +10,9 @@ This file records what was agreed with the user and the plan for later stages.
   Rows are offset by half a circle (honeycomb packing). The layout is defined by two numbers
   (step to the right, step to the row above); v4 adds isomorphic layouts (see Stages).
 - **Colors:** one color per octave, rainbow from violet (octave 1) to red (octave 7).
+  Note names have one fixed color: black on bright circles in dark mode, white on deeper circles in light mode
+  (palettes in `THEMES`, `src/ui/grid-view.js`). Appearance: Auto (follows the system), Light, Dark, in the "…" panel.
+  Logo: a single grey lowercase word, "xenom".
 - **Hover magnification:** the circle under the mouse grows and its neighbours react smoothly
   (Apple Watch honeycomb style). Hit testing always uses the unmagnified grid.
 - **Playing with the mouse:** default mode **Press**: hold the mouse button to play; dragging while pressed

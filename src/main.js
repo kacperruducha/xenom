@@ -16,12 +16,13 @@ const mod = (a, n) => ((a % n) + n) % n;
 const STORAGE_KEY = 'xenom.settings.v1';
 const DEFAULTS = {
   tuning: 12, layout: 'octaves', custom: null, sound: 'velvet-keys', scale: 'chromatic', root: 0, inKey: false,
-  mode: 'press', names: true, volume: 0.8, reverb: 0.3, keyRow: 2,
+  mode: 'press', names: true, volume: 0.8, reverb: 0.3, keyRow: 2, theme: 'auto',
 };
 const settings = { ...DEFAULTS, ...load() };
 if (!['press', 'glide', 'harp'].includes(settings.mode)) settings.mode = 'press';
 if (!KNOWN_DIVISIONS.includes(settings.tuning)) settings.tuning = 12;
 if (!LAYOUTS.some(l => l.id === settings.layout)) settings.layout = 'octaves';
+if (!['auto', 'light', 'dark'].includes(settings.theme)) settings.theme = 'auto';
 
 // ?edo=31 in the address opens a tuning without changing the saved settings (handy for sharing a link).
 const requested = Number(new URLSearchParams(location.search).get('edo'));
@@ -315,6 +316,20 @@ tuningSel.addEventListener('change', () => {
   fillRoots(); fillScales(); showTuning();
   rebuild(); showInKey(); showPanel(); save(); tuningSel.blur();
 });
+
+// ---------- appearance: Auto (follows the system), Light, Dark ----------
+const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+const themeBtns = [...document.querySelectorAll('#theme [data-theme]')];
+function applyTheme() {
+  const light = settings.theme === 'light' || (settings.theme === 'auto' && systemLight.matches);
+  if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f4f4f7' : '#050507';
+  view.setTheme(light ? 'light' : 'dark');
+  for (const b of themeBtns) b.setAttribute('aria-checked', String(b.dataset.theme === settings.theme));
+}
+for (const b of themeBtns) b.addEventListener('click', () => { settings.theme = b.dataset.theme; applyTheme(); save(); });
+systemLight.addEventListener('change', () => { if (settings.theme === 'auto') applyTheme(); });
+applyTheme();
 
 // ---------- layout menu and the settings panel ----------
 const layoutSel = $('layout'), panel = $('panel'), moreBtn = $('more');

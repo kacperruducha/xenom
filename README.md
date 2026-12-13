@@ -15,6 +15,7 @@ Live: https://kacperruducha.github.io/xenom/
   (ups and downs) and Arabic maqam scales (Rast, Bayati, Saba, Sikah, Huzam) where neutral steps exist.
 - Layouts: octave rows, or isomorphic grids where every chord keeps its shape (Wicki-Hayden, harmonic table,
   Jankó, fifths & thirds) and a **Custom** layout of your own: pick how many steps right and up-right add.
+- Light and dark appearance (or follow the system).
 
 ## Run locally
 
