@@ -66,6 +66,9 @@ Link parameter: `?edo=31` opens that tuning without changing the saved settings 
      stay silent, like everywhere else.
    - **Glide** play mode: holding and dragging keeps one voice and slides its pitch to each circle crossed
      (portamento ~45 ms), skipping notes outside the scale.
+     Fix (13.12.2026): only sustained sounds (`sustained: true`: pads, organ, synth, ring, flute, cello) keep one voice.
+     Decaying sounds (piano, plucks, bells, harp, xylophone) faded out on that one voice, so later circles were silent;
+     now each circle strikes a new note that slides in from the previous pitch.
    - **In key** switch: rows hold only the notes of the scale (bigger circles); computer keys continue into
      the next octave.
    - Sampled instruments retuned by playback rate (nearest recording per note, onset trimmed, velocity

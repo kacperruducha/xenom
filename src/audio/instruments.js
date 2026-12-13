@@ -147,6 +147,7 @@ const crystalBell = {
 /** Warm polysynth: three detuned saws and a sub, through an enveloped low-pass filter. */
 const auroraSynth = {
   id: 'aurora-synth',
+  sustained: true, // holds while pressed: Glide slides one voice
   name: 'Aurora Synth',
   play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const amp = gain(ctx);
@@ -259,6 +260,7 @@ const nylonPluck = {
 /** Tonewheel-style organ: drawbar harmonics, gentle vibrato and a soft key click. */
 const drawbarOrgan = {
   id: 'drawbar-organ',
+  sustained: true, // holds while pressed: Glide slides one voice
   name: 'Drawbar Organ',
   play({ ctx, out, freq: f, velocity: v, t, pitch, noise }) {
     const wave = periodicWave(ctx, 'organ', [1, 0.75, 0.5, 0.45, 0, 0.22, 0, 0.16]);
@@ -296,6 +298,7 @@ const drawbarOrgan = {
 /** Wide, slowly breathing pad: two detuned glassy oscillators split left / right. */
 const glassPad = {
   id: 'glass-pad',
+  sustained: true, // holds while pressed: Glide slides one voice
   name: 'Glass Pad',
   play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const amps = Array.from({ length: 24 }, (_, i) => { const n = i + 1; return (n % 2 ? 1 : 0.55) / Math.pow(n, 1.35); });
@@ -339,6 +342,7 @@ const glassPad = {
 /** Breathy whistle: resonant filtered noise around the pitch, a soft sine core and delayed vibrato. */
 const whisperWind = {
   id: 'whisper-wind',
+  sustained: true, // holds while pressed: Glide slides one voice
   name: 'Whisper Wind',
   play({ ctx, out, freq: f, velocity: v, t, pitch, noise }) {
     const src = ctx.createBufferSource();
@@ -383,6 +387,7 @@ const whisperWind = {
 /** Strange metallic voice: ring modulation by an irrational ratio, a tiny pitch drop, slow drift. */
 const ringAlien = {
   id: 'ring-alien',
+  sustained: true, // holds while pressed: Glide slides one voice
   name: 'Ring Alien',
   play({ ctx, out, freq: f, velocity: v, t, pitch }) {
     const car = osc(ctx, 'triangle', f * 1.035, t);
@@ -538,7 +543,7 @@ const grandPiano = sampled({
   notes: ['A0', ...octaves(['C', 'Ds', 'Fs', 'A'], 1, 7), 'C8'],
 });
 const cello = sampled({
-  id: 'cello', name: 'Cello', folder: 'cello', release: 0.35, level: 1.0,
+  id: 'cello', name: 'Cello', sustained: true, folder: 'cello', release: 0.35, level: 1.0,
   notes: ['C2', 'Ds2', 'G2', 'A2', 'C3', 'Ds3', 'Fs3', 'A3', 'C4', 'Ds4', 'Fs4', 'A4', 'C5'],
 });
 const harp = sampled({
@@ -546,7 +551,7 @@ const harp = sampled({
   notes: ['E1', 'G1', 'B1', 'D2', 'F2', 'A2', 'C3', 'E3', 'G3', 'B3', 'D4', 'F4', 'A4', 'C5', 'E5', 'G5', 'B5', 'D6', 'F6', 'A6', 'B6', 'D7', 'F7'],
 });
 const flute = sampled({
-  id: 'flute', name: 'Flute', folder: 'flute', release: 0.25, level: 1.0, onset: 0.12,
+  id: 'flute', name: 'Flute', sustained: true, folder: 'flute', release: 0.25, level: 1.0, onset: 0.12,
   notes: ['C4', 'E4', 'A4', 'C5', 'E5', 'A5', 'C6', 'E6', 'A6', 'C7'],
 });
 const xylophone = sampled({

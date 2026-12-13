@@ -99,9 +99,9 @@ export class AudioEngine {
    * Start a note.
    * @param {string} id     unique per source, e.g. "pointer:1:52" or "key:KeyA"
    * @param {number} freq   Hz
-   * @param {object} [o]    { velocity 0–1, pan −1…1 }
+   * @param {object} [o]    { velocity 0–1, pan −1…1, from: Hz to slide in from (Glide on decaying sounds) }
    */
-  noteOn(id, freq, { velocity = 0.8, pan = 0 } = {}) {
+  noteOn(id, freq, { velocity = 0.8, pan = 0, from = 0, glideTime = 0.045 } = {}) {
     const ctx = this.start();
     if (this.voices.has(id)) this.noteOff(id);
     if (this.voices.size >= MAX_VOICES) {
@@ -119,11 +119,19 @@ export class AudioEngine {
 
     // A per-voice pitch offset in cents, wired by every instrument into its detune params.
     const bend = ctx.createConstantSource();
-    bend.offset.value = this.#bendFor(id);
+    bend.offset.value = this.#bendFor(id) + (from > 0 ? 1200 * Math.log2(from / freq) : 0);
     bend.start(t);
 
     const voice = this.instrument.play({ ctx, out: level, freq, velocity, t, noise: this.noise, pitch: bend });
-    this.voices.set(id, { voice, out: level, panner, bend, freq, glide: 0, startedAt: t });
+    const v = { voice, out: level, panner, bend, freq, glide: 0, startedAt: t };
+    this.voices.set(id, v);
+    if (from > 0) this.#applyBend(id, v, glideTime); // slide from the previous note to this one
+  }
+
+  /** Current frequency of a voice, including glide (not pitch bend). */
+  frequencyOf(id) {
+    const v = this.voices.get(id);
+    return v ? v.freq * Math.pow(2, v.glide / 1200) : 0;
   }
 
   /** Slide a sounding voice to a new frequency (portamento) instead of starting a new note. */

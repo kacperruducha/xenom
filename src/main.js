@@ -110,28 +110,32 @@ function play(source, step, velocity = 0.8, { legato = false } = {}) {
   const current = sounding.get(source);
   if (current?.step === step) return;
 
-  // Glide mode: keep the same voice and slide its pitch.
-  if (legato && current && settings.mode === 'glide' && engine.glide(current.id, tuning.frequency(step))) {
+  // Glide mode. Sustained sounds (pads, organ, flute, cello) keep one voice and slide its pitch.
+  // Decaying sounds (piano, plucks, bells) would fade out on that one voice, so every circle strikes
+  // a new note that slides in from the previous pitch.
+  const gliding = legato && current && settings.mode === 'glide';
+  if (gliding && engine.instrument.sustained && engine.glide(current.id, tuning.frequency(step))) {
     view.noteOff(current.step);
     view.noteOn(step);
     current.step = step;
     return;
   }
+  const from = gliding ? engine.frequencyOf(current.id) : 0;
 
-  stop(source);
+  stop(source, gliding ? 0.08 : 0);
   const id = `${source}:${step}`;
   const degree = mod(step - settings.root, N);
   const octave = Math.floor((step - settings.root) / N);
   const pan = (degree / Math.max(1, N - 1) - 0.5) * 0.7 + (octave - 4) * 0.02;
-  engine.noteOn(id, tuning.frequency(step), { velocity, pan });
+  engine.noteOn(id, tuning.frequency(step), { velocity, pan, from });
   view.noteOn(step);
   sounding.set(source, { id, step });
 }
 
-function stop(source) {
+function stop(source, fast = 0) {
   const s = sounding.get(source);
   if (!s) return;
-  engine.noteOff(s.id);
+  engine.noteOff(s.id, fast);
   view.noteOff(s.step);
   sounding.delete(source);
 }
