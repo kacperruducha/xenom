@@ -43,7 +43,7 @@ export class GridView {
   setLayout(layout) {
     this.layout = layout;
     for (const c of layout.cells) {
-      c.palette = rgb(OCTAVE_COLORS[Math.min(c.row, OCTAVE_COLORS.length - 1)]);
+      c.palette = rgb(OCTAVE_COLORS[Math.max(0, Math.min(c.band ?? c.row, OCTAVE_COLORS.length - 1))]);
       c.vs = { s: 1, glow: 0, dx: 0, dy: 0, dim: this.isPlayable(c) ? 0 : 1 };
     }
     this.#fit();
@@ -69,8 +69,9 @@ export class GridView {
 
   noteOn(step) {
     this.active.set(step, (this.active.get(step) || 0) + 1);
-    const c = this.layout?.cells.find(k => k.step === step);
-    if (c) this.ripples.push({ c, t0: performance.now() });
+    // Isomorphic layouts repeat notes: every circle with this pitch lights up.
+    const t0 = performance.now();
+    for (const c of this.layout?.cells || []) if (c.step === step) this.ripples.push({ c, t0 });
   }
 
   noteOff(step) {
@@ -207,7 +208,7 @@ export class GridView {
     const L = this.layout;
     for (const { step, label } of this.keyRows) {
       const first = L.cells.find(c => c.step === step);
-      if (!first || first.col !== 0) continue;
+      if (!first || L.kind !== 'octaves' || first.col !== 0) continue;
       const x = first.x - L.spacing * 0.95, y = first.y;
       const h = Math.max(14, R * 0.62), w = h * 1.25;
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
@@ -228,7 +229,7 @@ export class GridView {
     const L = this.layout;
     for (const { step, label } of this.keyRows) {
       const c = L.cells.find(k => k.step === step);
-      if (!c || c.col === 0) continue;
+      if (!c || (L.kind === 'octaves' && c.col === 0)) continue;
       const r = R * c.vs.s;
       const x = c.x + c.vs.dx - r * 0.72, y = c.y + c.vs.dy - r * 0.72;
       const h = Math.max(12, R * 0.5), w = h * 1.15;

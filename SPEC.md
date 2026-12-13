@@ -8,7 +8,7 @@ This file records what was agreed with the user and the plan for later stages.
 - **Layout:** one row = one octave. Rows go from octave 1 (bottom) to octave 7 (C1 … B7 when the root is C).
   Each row starts at the selected root note. (v1 had a single white C8 on top; removed in v3 at the user's request.)
   Rows are offset by half a circle (honeycomb packing). The layout is defined by two numbers
-  (step to the right, step to the row above), so other isomorphic layouts can be added later.
+  (step to the right, step to the row above); v4 adds isomorphic layouts (see Stages).
 - **Colors:** one color per octave, rainbow from violet (octave 1) to red (octave 7).
 - **Hover magnification:** the circle under the mouse grows and its neighbours react smoothly
   (Apple Watch honeycomb style). Hit testing always uses the unmagnified grid.
@@ -84,7 +84,14 @@ Link parameter: `?edo=31` opens that tuning without changing the saved settings 
      Q-row = next 12, digit row = next 12). A key row that starts mid-row shows a small badge on its first circle.
    - MIDI in other tunings: middle C (60) plays C4 and each key is the next playable step, so a normal keyboard
      reaches every microtone (or only the scale's notes). 12 per octave keeps the normal piano mapping.
-   - Still open: an original isomorphic layout (two-number layout, see "Layout" above).
+4. **v4: layouts** (12.12.2026)
+   - **Layout** menu: Octave rows (default), Wicki-Hayden, Harmonic table, Jankó, Fifths & thirds, Custom.
+     Presets are written as spelled intervals (e.g. right = `2`, up-right = `5`), so they adapt to every tuning.
+   - Isomorphic layouts use a fixed 16 × 11 honeycomb; the middle circle is the root in octave 4, notes outside
+     octaves 1–7 are left out. Notes repeat, and every circle with the played pitch lights up.
+   - **Custom**: steppers in the "…" settings panel set the steps right and up-right (up-left = the difference),
+     each shown as an interval name and cents. Changing the tuning scales the custom steps with the octave size.
+   - The "…" panel also holds Note names and Reverb, so the bar fits one row at 1440 px.
 
 Background research (layouts, photos, diagrams) is on the FigJam board, page "Xenom":
 https://www.figma.com/board/1j76vabXjOyXtjQvuEYDU7/Untitled?node-id=154-140

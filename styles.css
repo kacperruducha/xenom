@@ -50,10 +50,10 @@ html, body {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: center;
-  gap: 10px 14px;
+  gap: 10px 12px;
   width: max-content;
   max-width: calc(100vw - 24px);
-  padding: 10px 18px 12px;
+  padding: 10px 14px 12px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
   backdrop-filter: blur(28px) saturate(170%);
@@ -70,7 +70,7 @@ html, body {
 
 .brand {
   align-self: center;
-  padding: 0 4px 0 2px;
+  padding: 0 2px;
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.34em;
@@ -196,6 +196,112 @@ option, optgroup { background: #1c1c1e; color: #f2f2f7; }
 
 .switch[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 
+/* icon button (more settings) */
+.icon-btn {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--control);
+  border: 1px solid var(--stroke);
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.icon-btn svg { width: 16px; height: 16px; fill: rgba(235, 235, 245, 0.75); }
+.icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--control-hover); }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* settings panel */
+.panel {
+  position: fixed;
+  z-index: 3;
+  width: 372px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 18px;
+  background: rgba(30, 30, 34, 0.82);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  transform-origin: top right;
+  animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.panel[hidden] { display: none; }
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.panel-section { padding: 14px 0; }
+.panel-section + .panel-section { border-top: 1px solid var(--stroke); }
+.panel-section[hidden] { display: none; }
+.panel h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.panel-note { margin: 0 0 12px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.panel-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px 16px;
+  font-size: 13px;
+  color: var(--text);
+}
+.panel-grid .range input { width: 150px !important; }
+.stepper-row {
+  display: grid;
+  grid-template-columns: 18px 64px auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.dir { color: var(--muted); font-size: 15px; text-align: center; }
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--control);
+  border: 1px solid var(--stroke);
+}
+.stepper button {
+  all: unset;
+  width: 28px;
+  height: 26px;
+  text-align: center;
+  font: 500 16px var(--font);
+  color: var(--text);
+  cursor: pointer;
+  border-radius: 8px;
+}
+.stepper button:hover { background: var(--control-hover); }
+.stepper button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.stepper output, .derived-value {
+  min-width: 30px;
+  text-align: center;
+  font: 600 13px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.derived-value { justify-self: center; color: var(--muted); }
+.derived { color: var(--muted); }
+.interval { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text-btn {
+  all: unset;
+  font: 500 13px var(--font);
+  color: var(--accent);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.text-btn:hover { text-decoration: underline; }
+.text-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* switch */
 .switch {
   all: unset;
@@ -229,7 +335,7 @@ option, optgroup { background: #1c1c1e; color: #f2f2f7; }
 .range input {
   -webkit-appearance: none;
   appearance: none;
-  width: 84px;
+  width: 72px;
   height: 30px;
   margin: 0;
   background: transparent;

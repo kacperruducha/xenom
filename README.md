@@ -13,6 +13,8 @@ Live: https://kacperruducha.github.io/xenom/
   pitch wheel; Chrome, Edge, Opera, Firefox).
 - Microtonal tunings: 12, 19, 22, 24 (quarter tones), 31 and 53 notes per octave, with readable note names
   (ups and downs) and Arabic maqam scales (Rast, Bayati, Saba, Sikah, Huzam) where neutral steps exist.
+- Layouts: octave rows, or isomorphic grids where every chord keeps its shape (Wicki-Hayden, harmonic table,
+  Jankó, fifths & thirds) and a **Custom** layout of your own: pick how many steps right and up-right add.
 
 ## Run locally
 

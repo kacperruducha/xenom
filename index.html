@@ -26,6 +26,11 @@
     </label>
 
     <label class="field">
+      <span>Layout</span>
+      <select id="layout" class="mid"></select>
+    </label>
+
+    <label class="field">
       <span>Scale</span>
       <select id="scale"></select>
     </label>
@@ -50,11 +55,6 @@
       </div>
     </div>
 
-    <div class="field">
-      <span id="names-label">Names</span>
-      <button type="button" class="switch" role="switch" id="names" aria-labelledby="names-label"><i></i></button>
-    </div>
-
     <div class="field" id="midi-field">
       <span>MIDI</span>
       <button type="button" class="pill" id="midi"><b class="dot"></b><span id="midi-text">Connect</span></button>
@@ -65,11 +65,61 @@
       <input type="range" id="volume" min="0" max="1" step="0.01">
     </label>
 
-    <label class="field range">
-      <span>Reverb</span>
-      <input type="range" id="reverb" min="0" max="1" step="0.01">
-    </label>
+    <div class="field">
+      <span aria-hidden="true">&nbsp;</span>
+      <button type="button" class="icon-btn" id="more" aria-label="More settings" aria-expanded="false"
+        aria-controls="panel" title="More settings">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg>
+      </button>
+    </div>
   </header>
+
+  <section class="panel" id="panel" role="dialog" aria-label="More settings" hidden>
+    <div class="panel-section" id="custom-section">
+      <h2>Custom layout</h2>
+      <p class="panel-note" id="custom-note">Two numbers make a layout: how many steps one circle to the right adds,
+        and how many one circle up-right adds. Every chord keeps its shape everywhere.</p>
+      <div class="stepper-row">
+        <span class="dir" aria-hidden="true">→</span>
+        <span class="stepper-label" id="right-label">Right</span>
+        <div class="stepper" role="group" aria-labelledby="right-label">
+          <button type="button" data-step="right" data-delta="-1" aria-label="Fewer steps to the right">−</button>
+          <output id="right-value">2</output>
+          <button type="button" data-step="right" data-delta="1" aria-label="More steps to the right">+</button>
+        </div>
+        <span class="interval" id="right-interval"></span>
+      </div>
+      <div class="stepper-row">
+        <span class="dir" aria-hidden="true">↗</span>
+        <span class="stepper-label" id="upright-label">Up-right</span>
+        <div class="stepper" role="group" aria-labelledby="upright-label">
+          <button type="button" data-step="upRight" data-delta="-1" aria-label="Fewer steps up-right">−</button>
+          <output id="upright-value">7</output>
+          <button type="button" data-step="upRight" data-delta="1" aria-label="More steps up-right">+</button>
+        </div>
+        <span class="interval" id="upright-interval"></span>
+      </div>
+      <div class="stepper-row derived">
+        <span class="dir" aria-hidden="true">↖</span>
+        <span class="stepper-label">Up-left</span>
+        <output class="derived-value" id="upleft-value">5</output>
+        <span class="interval" id="upleft-interval"></span>
+      </div>
+    </div>
+
+    <div class="panel-section" id="preset-section">
+      <h2 id="preset-name">Layout</h2>
+      <p class="panel-note" id="preset-about"></p>
+      <button type="button" class="text-btn" id="customize">Customize this layout</button>
+    </div>
+
+    <div class="panel-section panel-grid">
+      <span id="names-label">Note names</span>
+      <button type="button" class="switch" role="switch" id="names" aria-labelledby="names-label"><i></i></button>
+      <label for="reverb">Reverb</label>
+      <span class="range"><input type="range" id="reverb" min="0" max="1" step="0.01"></span>
+    </div>
+  </section>
 
   <footer class="hint" id="hint"></footer>
 

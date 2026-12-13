@@ -2,7 +2,7 @@
 
 import { createTuning, KNOWN_DIVISIONS, TUNINGS } from './core/tuning.js';
 import { findScale, scaleDegrees, scalesFor } from './core/scales.js';
-import { createLayout } from './core/layout.js';
+import { createLayout, createIsoLayout, LAYOUTS, findLayout, layoutSteps } from './core/layout.js';
 import { GridView } from './ui/grid-view.js';
 import { AudioEngine } from './audio/engine.js';
 import { INSTRUMENT_GROUPS, findInstrument } from './audio/instruments.js';
@@ -15,12 +15,13 @@ const mod = (a, n) => ((a % n) + n) % n;
 // ---------- settings ----------
 const STORAGE_KEY = 'xenom.settings.v1';
 const DEFAULTS = {
-  tuning: 12, sound: 'velvet-keys', scale: 'chromatic', root: 0, inKey: false, mode: 'press', names: true,
-  volume: 0.8, reverb: 0.3, keyRow: 2,
+  tuning: 12, layout: 'octaves', custom: null, sound: 'velvet-keys', scale: 'chromatic', root: 0, inKey: false,
+  mode: 'press', names: true, volume: 0.8, reverb: 0.3, keyRow: 2,
 };
 const settings = { ...DEFAULTS, ...load() };
 if (!['press', 'glide', 'harp'].includes(settings.mode)) settings.mode = 'press';
 if (!KNOWN_DIVISIONS.includes(settings.tuning)) settings.tuning = 12;
+if (!LAYOUTS.some(l => l.id === settings.layout)) settings.layout = 'octaves';
 
 // ?edo=31 in the address opens a tuning without changing the saved settings (handy for sharing a link).
 const requested = Number(new URLSearchParams(location.search).get('edo'));
@@ -61,26 +62,42 @@ view.isPlayable = playable;
 view.showNames = settings.names;
 view.labelOf = step => ({ name: tuning.degreeName(step), octave: tuning.writtenOctave(step) });
 
+/** Steps right / up-right of the current isomorphic layout (custom or preset), in this tuning. */
+function isoSteps() {
+  if (settings.layout === 'custom') {
+    settings.custom ||= layoutSteps(findLayout('wicki'), tuning);
+    return settings.custom;
+  }
+  return layoutSteps(findLayout(settings.layout), tuning);
+}
+
 function rebuild() {
   degrees = scaleDegrees(findScale(settings.scale), tuning);
-  layout = createLayout(tuning, { root: settings.root, only: settings.inKey ? degrees : null });
+  const only = settings.inKey ? degrees : null;
+  layout = settings.layout === 'octaves'
+    ? createLayout(tuning, { root: settings.root, only })
+    : createIsoLayout(tuning, { root: settings.root, only, ...isoSteps() });
   view.setLayout(layout);
-  settings.keyRow = Math.max(0, Math.min(layout.rows - 1, settings.keyRow));
+  settings.keyRow = Math.max(0, Math.min(6, settings.keyRow));
   refreshKeys();
 }
 
 // The computer keys walk through the playable notes in pitch order: the A-row plays the first 12
-// from the start of row `keyRow`, the Q-row the next 12, the digit row the 12 after that.
-// With 12 notes per row this is one row per key row; long rows (24, 53) and scales just continue.
+// from the root of octave `keyRow + 1`, the Q-row the next 12, the digit row the 12 after that.
+// In "Octave rows" with 12 notes this is one row per key row; long rows (24, 53), scales and isomorphic
+// layouts just continue. Each pitch counts once, even when an isomorphic layout shows it twice.
 let keySeq = [];
 function refreshKeys() {
-  keySeq = layout.cells.filter(playable).sort((a, b) => a.step - b.step);
-  const start = keySeq.findIndex(c => c.row >= settings.keyRow);
+  const seen = new Set();
+  keySeq = layout.cells.filter(playable).sort((a, b) => a.step - b.step)
+    .filter(c => !seen.has(c.step) && seen.add(c.step));
+  const start = keyStart();
   view.keyRows = start < 0 ? [] : KEY_ROWS.map((r, i) => ({ step: keySeq[start + i * 12]?.step, label: r.label }))
     .filter(k => k.step != null);
 }
+const keyStart = () => keySeq.findIndex(c => c.step - settings.root >= (settings.keyRow + 1) * N);
 function keyCell(keyRow, col) {
-  const start = keySeq.findIndex(c => c.row >= settings.keyRow);
+  const start = keyStart();
   return start < 0 ? null : keySeq[start + keyRow * 12 + col] || null;
 }
 
@@ -136,7 +153,7 @@ const pointer = attachPointer(canvas, {
 
 attachKeyboard({
   shift: d => {
-    const next = Math.max(0, Math.min(layout.rows - 1, settings.keyRow + d));
+    const next = Math.max(0, Math.min(6, settings.keyRow + d));
     if (next === settings.keyRow) return;
     settings.keyRow = next; refreshKeys(); save();
   },
@@ -281,14 +298,107 @@ function showTuning() {
 tuningSel.addEventListener('change', () => {
   panic();
   const rootName = tuning.degreeName(settings.root);
+  const oldN = N;
   setTuning(Number(tuningSel.value));
   settings.tuning = N;
+  // A custom layout keeps its musical meaning: steps scale with the size of the octave.
+  if (settings.custom) {
+    settings.custom = { right: Math.round(settings.custom.right * N / oldN), upRight: Math.round(settings.custom.upRight * N / oldN) };
+  }
   // Keep the root if the new tuning has a note with the same name (D stays D), otherwise C.
   const same = [...Array(N).keys()].find(d => tuning.degreeName(d) === rootName);
   settings.root = same ?? 0;
   fillRoots(); fillScales(); showTuning();
-  rebuild(); showInKey(); save(); tuningSel.blur();
+  rebuild(); showInKey(); showPanel(); save(); tuningSel.blur();
 });
+
+// ---------- layout menu and the settings panel ----------
+const layoutSel = $('layout'), panel = $('panel'), moreBtn = $('more');
+for (const l of LAYOUTS) layoutSel.add(new Option(l.name, l.id));
+function showLayout() {
+  layoutSel.value = settings.layout;
+  layoutSel.title = findLayout(settings.layout).about;
+}
+layoutSel.addEventListener('change', () => {
+  panic();
+  settings.layout = layoutSel.value;
+  showLayout(); rebuild(); showPanel(); save(); layoutSel.blur();
+  if (settings.layout === 'custom') openPanel(true);
+});
+
+const INTERVAL_NAMES = ['unison', 'semitone', 'whole tone', 'minor third', 'major third', 'fourth', 'tritone',
+  'fifth', 'minor sixth', 'major sixth', 'minor seventh', 'major seventh', 'octave'];
+/** "fifth · 700¢", or "≈ fifth · 697¢" in other tunings; negative steps go down. */
+function describeSteps(steps) {
+  if (steps === 0) return 'same note';
+  const cents = Math.abs(steps) * 1200 / N;
+  const down = steps < 0 ? ' down' : '';
+  const octs = Math.floor(cents / 1200 + 1e-9);
+  const rest = cents - octs * 1200;
+  const i = Math.round(rest / 100);
+  const exact = Math.abs(rest - i * 100) < 1;
+  let name = INTERVAL_NAMES[i];
+  if (octs && i === 0) name = octs === 1 ? 'octave' : `${octs} octaves`;
+  else if (octs) name = `octave + ${name}`;
+  return `${exact ? '' : '≈ '}${name}${down} · ${Math.round(cents)}¢`;
+}
+
+function showPanel() {
+  const custom = settings.layout === 'custom';
+  $('custom-section').hidden = !custom;
+  $('preset-section').hidden = custom;
+  if (custom) {
+    const { right, upRight } = isoSteps();
+    $('right-value').value = right;
+    $('upright-value').value = upRight;
+    $('upleft-value').value = upRight - right;
+    $('right-interval').textContent = describeSteps(right);
+    $('upright-interval').textContent = describeSteps(upRight);
+    $('upleft-interval').textContent = describeSteps(upRight - right);
+  } else {
+    const l = findLayout(settings.layout);
+    $('preset-name').textContent = l.name;
+    $('preset-about').textContent = l.right
+      ? `${l.about}. In this tuning: right ${layoutSteps(l, tuning).right} steps, up-right ${layoutSteps(l, tuning).upRight}.`
+      : l.about + '.';
+  }
+}
+
+for (const b of panel.querySelectorAll('[data-step]')) {
+  b.addEventListener('click', () => {
+    const steps = { ...isoSteps() };
+    const key = b.dataset.step;
+    steps[key] = Math.max(-N, Math.min(N, steps[key] + Number(b.dataset.delta)));
+    if (steps.right === 0 && steps.upRight === 0) return; // a layout needs at least one direction
+    settings.custom = steps;
+    panic(); rebuild(); showPanel(); save();
+  });
+}
+$('customize').addEventListener('click', () => {
+  if (settings.layout !== 'octaves') settings.custom = layoutSteps(findLayout(settings.layout), tuning);
+  else settings.custom = { right: 1, upRight: Math.round(N / 2) }; // octave rows feel, as an isomorphic grid
+  settings.layout = 'custom';
+  panic(); showLayout(); rebuild(); showPanel(); save();
+});
+
+function placePanel() {
+  const r = moreBtn.getBoundingClientRect();
+  panel.style.top = `${r.bottom + 10}px`;
+  panel.style.right = `${Math.max(12, window.innerWidth - r.right - 6)}px`;
+}
+function openPanel(open) {
+  panel.hidden = !open;
+  moreBtn.setAttribute('aria-expanded', String(open));
+  if (open) { placePanel(); showPanel(); }
+}
+moreBtn.addEventListener('click', () => openPanel(panel.hidden));
+document.addEventListener('pointerdown', e => {
+  if (!panel.hidden && !panel.contains(e.target) && !moreBtn.contains(e.target) && e.target !== layoutSel) openPanel(false);
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !panel.hidden) { openPanel(false); moreBtn.focus(); e.stopImmediatePropagation(); }
+}, true);
+window.addEventListener('resize', () => { if (!panel.hidden) placePanel(); });
 rootSel.addEventListener('change', () => {
   panic();
   settings.root = Number(rootSel.value);
@@ -368,6 +478,7 @@ window.addEventListener('resize', updateInsets);
 fillRoots();
 fillScales();
 showTuning();
+showLayout();
 showInKey();
 rebuild();
 updateInsets();

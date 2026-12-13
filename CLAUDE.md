@@ -12,7 +12,7 @@ Design decisions, quality bar and roadmap: `SPEC.md` (read it first).
 
 ## Structure
 - `index.html`, `styles.css`, `src/main.js` (wiring + settings).
-- `src/core/`: `tuning.js` (EDO pitch model, names, frequencies), `scales.js` (spelled-interval scales), `layout.js` (rows / honeycomb grid, hit testing).
+- `src/core/`: `tuning.js` (EDO pitch model, names, frequencies), `scales.js` (spelled-interval scales), `layout.js` (octave rows and isomorphic layouts on a honeycomb, `LAYOUTS` presets, hit testing).
 - `src/audio/`: `engine.js` (context, master bus, reverb, limiter, voices, per-voice pitch offset for glide and pitch bend), `instruments.js` (synth recipes + `sampled()` player).
 - `src/ui/`: `grid-view.js` (canvas drawing, magnification).
 - `src/input/`: `pointer.js` (mouse / touch; Press, Glide and Harp modes), `keyboard.js` (computer keyboard), `midi.js` (Web MIDI).
